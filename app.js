@@ -275,12 +275,16 @@ const builtInKnowledge = [
   { keys: ["texto livre","mensagem"], answer: "Abra <b>Mensagens</b>, escolha texto livre, digite e revise antes de confirmar. No OnixSmart, pressione 1 na tela principal e use ALT para alternar caracteres.", source: "Smart TAB + OnixSmart" },
   { keys: ["desbloqueio","sem sinal","contrassenha","senha"], answer: "Confirme placa, tecnologia, falta de sinal e autorização. Abra a função de segurança no equipamento e mantenha a tela. Gere a resposta somente na plataforma autorizada.", source: "Treinamento Central Atualizado" },
   { keys: ["logística","logistica"], answer: "Logística é o planejamento e o controle do fluxo de mercadorias, informações e recursos desde a origem até o destino. Ela envolve coleta, armazenagem, transporte, rastreamento e entrega.", source: "Conhecimento básico de logística" },
-  { keys: ["caminhão","caminhao","truck"], answer: "Caminhão é um veículo rodoviário projetado principalmente para transportar cargas. Ele pode ter carroceria própria ou trabalhar como <b>cavalo mecânico</b>, tracionando uma carreta ou semirreboque.", source: "Conhecimento básico de transporte rodoviário" },
+  { keys: ["caminhão","caminhao","truck","tipos de caminhão","tipos de caminhao"], answer: "Caminhão é um veículo rodoviário projetado para transportar cargas. Entre as configurações mais comuns estão <b>VUC/3⁄4</b>, <b>toco</b>, <b>truck ou trucado</b> e <b>cavalo mecânico com semirreboque</b>. A carroceria pode ser baú, sider, graneleira, tanque, frigorífica, cegonha, prancha ou outro modelo adequado à carga.", source: "Conhecimento básico de transporte rodoviário" },
   { keys: ["carreta","semirreboque","semi reboque"], answer: "Carreta é o conjunto usado no transporte de cargas formado, em geral, por um cavalo mecânico e um semirreboque. O semirreboque não possui tração própria e depende do cavalo mecânico.", source: "Conhecimento básico de transporte rodoviário" },
   { keys: ["cavalo mecânico","cavalo mecanico"], answer: "Cavalo mecânico é a parte motorizada do conjunto rodoviário. Ele possui cabine e motor e é responsável por tracionar a carreta ou o semirreboque.", source: "Conhecimento básico de transporte rodoviário" },
   { keys: ["rota","itinerário","itinerario","eta"], answer: "Rota é o caminho planejado entre a origem e o destino. Ela considera paradas, restrições, horários, riscos e o tempo estimado de chegada, também chamado de ETA.", source: "Conhecimento básico de logística" },
   { keys: ["carga","embarque","coleta","descarga","entrega"], answer: "Carga é o conjunto de mercadorias transportadas. O fluxo normalmente passa por coleta, conferência, embarque, transporte, monitoramento, descarga e confirmação da entrega.", source: "Conhecimento básico de logística" },
   { keys: ["manutenção","manutencao","pneu","checklist"], answer: "Antes da viagem, confirme pneus, iluminação, combustível, documentação e funcionamento dos equipamentos de rastreamento. Anomalias devem ser comunicadas antes da saída.", source: "Conhecimento básico de transporte rodoviário" },
+  { keys: ["motorista","condutor"], answer: "O motorista ou condutor é o profissional responsável pela condução segura do veículo, pela conferência operacional e pela comunicação de ocorrências durante a viagem.", source: "Conhecimento básico de logística" },
+  { keys: ["transportadora","embarcador","destinatário","destinatario"], answer: "O <b>embarcador</b> é quem contrata ou origina o transporte da carga; a <b>transportadora</b> executa o deslocamento; e o <b>destinatário</b> recebe a mercadoria no destino.", source: "Conhecimento básico de logística" },
+  { keys: ["janela","lead time","prazo"], answer: "Janela é o período permitido para coleta ou entrega. Lead time é o tempo total entre o início e a conclusão de um processo logístico, incluindo espera, transporte e conferências.", source: "Conhecimento básico de logística" },
+  { keys: ["lacre","lacres"], answer: "O lacre ajuda a preservar e comprovar a integridade do compartimento de carga. Seu número e condição devem ser conferidos e registrados conforme o procedimento da operação.", source: "Conhecimento básico de logística" },
 ];
 
 const pages = [...document.querySelectorAll("[data-page]")];
@@ -289,14 +293,31 @@ const navLinks = [...document.querySelectorAll(".main-nav [data-route]")];
 const splash = document.getElementById("splash");
 const menu = document.getElementById("mainNav");
 const menuToggle = document.getElementById("menuToggle");
+const menuOverlay = document.getElementById("menuOverlay");
+const navTools = document.getElementById("navTools");
+const navToolsToggle = document.getElementById("navToolsToggle");
+const pageRouteNav = document.getElementById("pageRouteNav");
+const pagePreviousButton = document.getElementById("pagePreviousButton");
+const pageHomeButton = document.getElementById("pageHomeButton");
+let currentRoute = location.hash.slice(1) || "inicio";
+let previousRoute = "inicio";
 const publicAdminLinks = [...document.querySelectorAll(".admin-entry, .nav-admin-link")];
 const publicAdminConfigLinks = [...document.querySelectorAll(".admin-config-nav")];
+const publicDashboardLinks = [...document.querySelectorAll(".logged-dashboard-nav")];
 const publicAdminLoggedIn = localStorage.getItem("smartAdminAuthenticatedV4") === "true";
+const publicCurrentUser = JSON.parse(localStorage.getItem("smartCurrentUserV1") || "null");
+const publicUserLoggedIn = publicAdminLoggedIn || Boolean(publicCurrentUser);
+if (!publicUserLoggedIn) {
+  publicDashboardLinks.forEach((link) => link.remove());
+  document.getElementById("painel")?.remove();
+}
 const publicSaveChatButton = document.getElementById("saveChatContext");
 if (publicSaveChatButton) publicSaveChatButton.hidden = !publicAdminLoggedIn;
 
 function finishSplash() { splash?.classList.add("hide"); window.setTimeout(() => splash?.remove(), 600); }
-if (publicAdminLoggedIn) finishSplash(); else window.setTimeout(finishSplash, 4500);
+const shouldShowSplash = currentRoute === "inicio" && !publicUserLoggedIn && !sessionStorage.getItem("smartSplashSeenV1");
+if (shouldShowSplash) { sessionStorage.setItem("smartSplashSeenV1", "true"); window.setTimeout(finishSplash, 6200); }
+else splash?.remove();
 if (publicAdminLoggedIn) {
   publicAdminConfigLinks.forEach((link) => { link.hidden = false; });
   publicAdminLinks.forEach((link) => {
@@ -312,21 +333,75 @@ if (publicAdminLoggedIn) {
   });
 }
 
+const loggedHomeGrid = document.getElementById("loggedHomeGrid");
+if (publicUserLoggedIn && loggedHomeGrid) {
+  publicDashboardLinks.forEach((link) => { link.hidden = false; });
+  const homeAreas = [
+    ["manuais", "manual-operational", "Manuais de teclado"], ["manuais-tecnologia", "technology", "Manuais de tecnologia"],
+    ["desbloqueio", "unlock-operational", "Desbloqueio sem sinal"], ["ferramenta-vgeo", "vgeo-map", "VGeo · DNIT"],
+    ["ferramenta-nc-maker", "nc-communication", "NC Maker"], ["ferramenta-sinal", "vehicle-alert", "SINAL · PRF"],
+    ["mapa-risco", "map-risk", "Mapa de risco"], ["novidades", "news", "Novidades"],
+    ["codigo-fonetico", "phonetic-code", "Código fonético"], ["sugestoes", "suggestion", "Sugestões"],
+    ["analista", "cosmo-assistant", "Cosmo"]
+  ];
+  loggedHomeGrid.hidden = false;
+  loggedHomeGrid.innerHTML = homeAreas.map(([route, image, label]) => `<button type="button" data-home-route="${route}"><img src="assets/icons/svg/${image}.svg" alt="" /><span>${label}</span><small>Abrir área →</small></button>`).join("") + (publicAdminLoggedIn ? `<a href="admin.html#settings"><img src="assets/icons/svg/admin-lock.svg" alt="" /><span>Configurações</span><small>Gerenciar portal →</small></a>` : "");
+  loggedHomeGrid.querySelectorAll("[data-home-route]").forEach((button) => button.addEventListener("click", () => navigate(button.dataset.homeRoute)));
+}
+
 function navigate(route, updateHash = true) {
+  if (route === "painel" && !publicUserLoggedIn) route = "inicio";
   const page = document.querySelector(`[data-page="${route}"]`);
   if (!page) return;
+  if (route !== currentRoute) { previousRoute = currentRoute; currentRoute = route; }
   pages.forEach((item) => item.classList.toggle("active", item === page));
   navLinks.forEach((link) => link.classList.toggle("active", link.dataset.route === route));
+  navTools?.classList.toggle("route-active", ["ferramenta-vgeo", "ferramenta-nc-maker", "ferramenta-sinal", "mapa-risco", "novidades", "codigo-fonetico", "sugestoes"].includes(route));
+  if (pageRouteNav) pageRouteNav.hidden = route === "inicio";
   menu.classList.remove("mobile-open");
+  document.body.classList.remove("menu-open");
   menuToggle.setAttribute("aria-expanded", "false");
+  navTools?.classList.remove("open");
+  navToolsToggle?.setAttribute("aria-expanded", "false");
   if (updateHash) history.replaceState(null, "", `#${route}`);
   window.scrollTo({ top: 0, behavior: "smooth" });
-  const titles = { inicio: "Treinamento Smart", manuais: "Manuais de teclado", "manuais-tecnologia": "Manuais de tecnologia", desbloqueio: "Desbloqueio sem sinal", analista: "Cosmo", admin: "Área ADM" };
+  const titles = { inicio: "Treinamento Smart", painel: "Painel do usuário", manuais: "Manuais de teclado", "manuais-tecnologia": "Manuais de tecnologia", desbloqueio: "Desbloqueio sem sinal", "ferramenta-vgeo": "VGeo", "ferramenta-nc-maker": "NC Maker", "ferramenta-sinal": "SINAL · PRF", "mapa-risco": "Mapa de risco", novidades: "Novidades", "codigo-fonetico": "Código fonético", sugestoes: "Sugestões", analista: "Cosmo", admin: "Área ADM" };
   document.title = `${titles[route] || "Treinamento Smart"} | Smart Risk`;
+  if (["mapa-risco", "novidades"].includes(route)) renderMediaPages();
   window.requestAnimationFrame(refreshScenes);
 }
+pagePreviousButton?.addEventListener("click", () => navigate(previousRoute && previousRoute !== currentRoute ? previousRoute : "inicio"));
+pageHomeButton?.addEventListener("click", () => navigate("inicio"));
 routeControls.forEach((control) => control.addEventListener("click", (event) => { event.preventDefault(); navigate(control.dataset.route); }));
-menuToggle?.addEventListener("click", () => { const open = menu.classList.toggle("mobile-open"); menuToggle.setAttribute("aria-expanded", String(open)); });
+function setMenu(open) {
+  menu.classList.toggle("mobile-open", open);
+  document.body.classList.toggle("menu-open", open);
+  menuToggle?.setAttribute("aria-expanded", String(open));
+  menuToggle?.setAttribute("aria-label", open ? "Fechar menu" : "Abrir menu");
+}
+menuToggle?.addEventListener("click", () => setMenu(!menu.classList.contains("mobile-open")));
+menuOverlay?.addEventListener("click", () => setMenu(false));
+document.addEventListener("keydown", (event) => { if (event.key === "Escape") setMenu(false); });
+menu?.querySelectorAll("a").forEach((link) => link.addEventListener("click", () => {
+  if (!link.dataset.route) setMenu(false);
+}));
+navToolsToggle?.addEventListener("click", (event) => {
+  event.stopPropagation();
+  const open = navTools.classList.toggle("open");
+  navToolsToggle.setAttribute("aria-expanded", String(open));
+});
+navTools?.addEventListener("mouseleave", () => {
+  if (window.matchMedia("(min-width: 1181px)").matches) {
+    navTools.classList.remove("open");
+    navToolsToggle?.setAttribute("aria-expanded", "false");
+  }
+});
+document.addEventListener("click", (event) => {
+  if (!navTools?.contains(event.target)) {
+    navTools.classList.remove("open");
+    navToolsToggle?.setAttribute("aria-expanded", "false");
+  }
+});
 window.addEventListener("hashchange", () => navigate(location.hash.slice(1) || "inicio", false));
 
 const revealObserver = new IntersectionObserver((entries) => entries.forEach((entry) => { if (entry.isIntersecting) entry.target.classList.add("visible"); }), { threshold: .1 });
@@ -543,6 +618,72 @@ function renderHorizontalSteps(element, steps, activeIndex, dataName) {
   element.style.transform = `translateX(-${activeIndex * 100}%)`;
 }
 
+let mediaPageUrls = [];
+const mediaDialog = document.getElementById("mediaDialog");
+function openMediaDialog(item, url) {
+  document.getElementById("mediaDialogCategory").textContent = item.category === "risk-map" ? "Mapa de risco" : "Novidade";
+  document.getElementById("mediaDialogTitle").textContent = item.title;
+  document.getElementById("mediaDialogDescription").textContent = item.description || "";
+  const image = document.getElementById("mediaDialogImage");
+  image.src = url;
+  image.alt = item.title;
+  mediaDialog.showModal();
+}
+async function renderMediaPages() {
+  mediaPageUrls.forEach((url) => URL.revokeObjectURL(url));
+  mediaPageUrls = [];
+  let items = [];
+  try { items = window.ManualStore ? await window.ManualStore.list() : []; } catch (_) { items = []; }
+  const renderCategory = (category, galleryId, emptyId) => {
+    const categoryItems = items.filter((item) => item.category === category).sort((a, b) => b.createdAt - a.createdAt);
+    const gallery = document.getElementById(galleryId);
+    const empty = document.getElementById(emptyId);
+    gallery.innerHTML = categoryItems.map((item) => {
+      const url = URL.createObjectURL(item.file);
+      mediaPageUrls.push(url);
+      const date = item.createdAt ? new Intl.DateTimeFormat("pt-BR", { dateStyle: "medium" }).format(new Date(item.createdAt)) : "";
+      return `<article class="media-card"><button type="button" data-open-media="${item.id}"><img src="${url}" alt="${escapeHtml(item.title)}" /></button><div><span>${category === "risk-map" ? "MAPA DE RISCO" : "NOVIDADE"}${date ? ` · ${date}` : ""}</span><h3>${escapeHtml(item.title)}</h3>${item.description ? `<p>${escapeHtml(item.description)}</p>` : ""}<button class="media-view-button" type="button" data-open-media="${item.id}">Ampliar imagem ${icon("arrow")}</button></div></article>`;
+    }).join("");
+    empty.hidden = categoryItems.length > 0;
+    gallery.hidden = categoryItems.length === 0;
+    gallery.querySelectorAll("[data-open-media]").forEach((button) => button.addEventListener("click", () => {
+      const item = categoryItems.find((entry) => entry.id === button.dataset.openMedia);
+      if (!item) return;
+      const image = gallery.querySelector(`[data-open-media="${item.id}"] img`);
+      openMediaDialog(item, image?.src || "");
+    }));
+  };
+  renderCategory("risk-map", "riskMapGallery", "riskMapEmpty");
+  renderCategory("news", "newsGallery", "newsEmpty");
+}
+document.getElementById("closeMediaDialog").addEventListener("click", () => mediaDialog.close());
+mediaDialog.addEventListener("click", (event) => { if (event.target === mediaDialog) mediaDialog.close(); });
+
+document.querySelectorAll("[data-print-reference]").forEach((button) => button.addEventListener("click", () => {
+  document.body.dataset.printReference = button.dataset.printReference;
+  window.print();
+}));
+window.addEventListener("afterprint", () => { delete document.body.dataset.printReference; });
+
+const suggestionForm = document.getElementById("suggestionForm");
+suggestionForm?.addEventListener("submit", (event) => {
+  event.preventDefault();
+  const suggestion = {
+    id: crypto.randomUUID(),
+    name: document.getElementById("suggestionName").value.trim(),
+    type: document.getElementById("suggestionType").value,
+    description: document.getElementById("suggestionDescription").value.trim(),
+    createdAt: new Date().toISOString(),
+  };
+  const items = JSON.parse(localStorage.getItem("smartSuggestionsV1") || "[]");
+  items.unshift(suggestion);
+  localStorage.setItem("smartSuggestionsV1", JSON.stringify(items));
+  suggestionForm.reset();
+  const status = document.getElementById("suggestionStatus");
+  status.textContent = `Sugestão enviada em ${new Date(suggestion.createdAt).toLocaleString("pt-BR")}. Obrigado pela participação.`;
+  showToast("Sugestão registrada com data e horário.");
+});
+
 const manualGrid = document.getElementById("manualGrid");
 const keyboardManualMap = { sighra: "smart-tab", onixsat: "onixsmart", omnilink: "omnilink", "sascar-novo": "sasmdt", "sascar-tablet": "sasmdt", hibrido: "sasmdt", "sascar-teclado": "sasmdt" };
 const keyboardImageMap = { ravex: "assets/keyboards/ravex.webp" };
@@ -571,9 +712,8 @@ async function renderManuals() {
     const imported = importedKeyboardManual(tech.id);
     const manual = imported ? null : manuals.find((item) => item.id === keyboardManualMap[tech.id]);
     const uploaded = stored.filter((item) => item.category === "keyboard" && (item.technology === tech.id || (item.technology === "sascar" && tech.id.startsWith("sascar"))));
-    const driverPdfs = stored.filter((item) => item.category === "driver" && (item.technology === tech.id || (item.technology === "sascar" && tech.id.startsWith("sascar"))));
-    const available = Boolean(imported || manual || uploaded.length || driverPdfs.length);
-    return `<article class="manual-card technology-manual-card"><div class="manual-thumb"><img loading="lazy" src="${keyboardImageMap[tech.id] || tech.photo}" alt="Teclado ${escapeHtml(tech.name)}" /></div><div class="manual-copy"><div class="manual-meta"><span>Manual de teclado</span><span>${available ? `${uploaded.length + driverPdfs.length + (imported || manual ? 1 : 0)} arquivo(s)` : "Aguardando arquivo"}</span></div><h3>${escapeHtml(tech.name)}</h3><p>${imported ? escapeHtml(imported.title) : manual ? escapeHtml(manual.description) : "Manuais e orientações do teclado desta tecnologia."}</p><div class="manual-tags"><span>${escapeHtml(tech.kind)}</span><span>${available ? "Disponível" : "Sem manual cadastrado"}</span></div>${imported ? `<button class="manual-open" type="button" data-imported-manual="${imported.id}">Abrir manual atualizado ${icon("arrow")}</button>` : manual ? `<button class="manual-open" type="button" data-keyboard-manual="${manual.id}">Abrir manual original ${icon("arrow")}</button>` : ""}${storedManualButtons(uploaded)}${driverPdfs.length ? `<div class="driver-pdf-links"><small>PDF para o motorista</small>${storedManualButtons(driverPdfs)}</div>` : ""}</div></article>`;
+    const available = Boolean(imported || manual || uploaded.length);
+    return `<article class="manual-card technology-manual-card"><div class="manual-thumb"><img loading="lazy" src="${keyboardImageMap[tech.id] || tech.photo}" alt="Teclado ${escapeHtml(tech.name)}" /></div><div class="manual-copy"><div class="manual-meta"><span>Manual de teclado</span><span>${available ? `${uploaded.length + (imported || manual ? 1 : 0)} arquivo(s)` : "Aguardando arquivo"}</span></div><h3>${escapeHtml(tech.name)}</h3><p>${imported ? escapeHtml(imported.title) : manual ? escapeHtml(manual.description) : "Manuais e orientações do teclado desta tecnologia."}</p><div class="manual-tags"><span>${escapeHtml(tech.kind)}</span><span>${available ? "Disponível" : "Sem manual cadastrado"}</span></div>${imported ? `<button class="manual-open" type="button" data-imported-manual="${imported.id}">Abrir manual atualizado ${icon("arrow")}</button>` : manual ? `<button class="manual-open" type="button" data-keyboard-manual="${manual.id}">Abrir manual original ${icon("arrow")}</button>` : ""}${storedManualButtons(uploaded)}</div></article>`;
   }).join("");
   document.getElementById("manualEmpty").hidden = filtered.length > 0;
   manualGrid.querySelectorAll("[data-keyboard-manual]").forEach((button) => button.addEventListener("click", () => openManual(button.dataset.keyboardManual)));
@@ -609,13 +749,12 @@ function openTechnologyManual(techId) {
     let body = "";
     if (mode === "complete") body = `<div class="tech-manual-reader"><div class="tech-manual-image">${current?.[2] ? `<img src="${current[2]}" alt="Imagem real da etapa ${page + 1}" />` : `<span>Sem imagem nesta etapa</span>`}</div><article><h3>Etapa ${page + 1}</h3><p>${escapeHtml(current?.[1] || "")}</p><div class="manual-reader-controls"><button type="button" id="techManualPrev" ${page === 0 ? "disabled" : ""}>← Anterior</button><strong>${page + 1} / ${tech.steps.length}</strong><button type="button" id="techManualNext" ${page === tech.steps.length - 1 ? "disabled" : ""}>Próxima →</button></div></article></div>`;
     if (mode === "essential") body = `<div class="essential-list">${tech.steps.slice(0,8).map((step, index) => `<article><span>${String(index + 1).padStart(2,"0")}</span><div><b>${escapeHtml(step[0])}</b><p>${escapeHtml(step[1])}</p></div></article>`).join("")}</div>`;
-    if (mode === "keyboard") body = keyboardManual ? `<div class="keyboard-manual-entry"><img src="assets/manuals/${keyboardManual.id}/page-01.png" alt="Capa do ${escapeHtml(keyboardManual.title)}" /><div><span class="section-kicker">Manual do teclado</span><h3>${escapeHtml(keyboardManual.title)}</h3><p>${escapeHtml(keyboardManual.description)}</p><div class="keyboard-manual-actions"><button class="primary-button" id="openKeyboardManual" type="button">Abrir manual original</button><button type="button" id="generateTechnologyPdf">Gerar PDF para o motorista</button></div></div></div>` : `<div class="manual-awaiting"><b>Manual do teclado aguardando inclusão</b><p>A separação já está pronta. Enquanto o manual original não é incluído, o procedimento do motorista pode ser gerado a partir do treinamento vigente.</p><button class="primary-button" type="button" id="generateTechnologyPdf">Gerar PDF para o motorista</button></div>`;
+    if (mode === "keyboard") body = keyboardManual ? `<div class="keyboard-manual-entry"><img src="assets/manuals/${keyboardManual.id}/page-01.png" alt="Capa do ${escapeHtml(keyboardManual.title)}" /><div><span class="section-kicker">Manual do teclado</span><h3>${escapeHtml(keyboardManual.title)}</h3><p>${escapeHtml(keyboardManual.description)}</p><div class="keyboard-manual-actions"><button class="primary-button" id="openKeyboardManual" type="button">Abrir manual original</button></div></div></div>` : `<div class="manual-awaiting"><b>Manual do teclado aguardando inclusão</b><p>Esta área receberá o manual atualizado quando ele for incluído pela administração.</p></div>`;
     document.getElementById("dialogContent").innerHTML = `<div class="dialog-body"><div class="dialog-head"><span class="section-kicker">Biblioteca por tecnologia</span><h2>${escapeHtml(tech.name)}</h2><p>${escapeHtml(tech.summary)}</p></div><nav class="technology-manual-tabs"><button class="${mode === "complete" ? "active" : ""}" data-tech-mode="complete">Manual completo</button><button class="${mode === "essential" ? "active" : ""}" data-tech-mode="essential">Assuntos principais</button><button class="${mode === "keyboard" ? "active" : ""}" data-tech-mode="keyboard">Manual do teclado</button></nav>${body}</div>`;
     document.querySelectorAll("[data-tech-mode]").forEach((button) => button.addEventListener("click", () => { mode = button.dataset.techMode; draw(); }));
     document.getElementById("techManualPrev")?.addEventListener("click", () => { page -= 1; draw(); });
     document.getElementById("techManualNext")?.addEventListener("click", () => { page += 1; draw(); });
     document.getElementById("openKeyboardManual")?.addEventListener("click", () => openManual(keyboardManual.id));
-    document.getElementById("generateTechnologyPdf")?.addEventListener("click", () => generateTechnologyDriverPdf(tech));
   };
   draw();
   manualDialog.showModal();
@@ -629,7 +768,7 @@ async function openStoredManual(id) {
   if (!item) return;
   const objectUrl = URL.createObjectURL(item.file);
   const isPdf = item.mime === "application/pdf" || /\.pdf$/i.test(item.fileName || "");
-  const labels = { keyboard: "Manual de teclado", technology: "Manual de tecnologia", driver: "PDF para o motorista" };
+  const labels = { keyboard: "Manual de teclado", technology: "Manual de tecnologia" };
   document.getElementById("dialogContent").innerHTML = `<div class="dialog-body stored-manual-dialog"><div class="dialog-head"><span class="section-kicker">${labels[item.category] || "Documento"}</span><h2>${escapeHtml(item.title)}</h2><p>${escapeHtml(item.technologyName || item.technology)}</p></div>${isPdf ? `<iframe src="${objectUrl}" title="${escapeHtml(item.title)}"></iframe>` : `<div class="stored-file-message"><b>Arquivo cadastrado</b><p>Use o botão abaixo para abrir ou baixar o documento.</p></div>`}<a class="primary-button" href="${objectUrl}" download="${escapeHtml(item.fileName || item.title)}">Baixar arquivo</a></div>`;
   manualDialog.showModal();
   manualDialog.addEventListener("close", () => URL.revokeObjectURL(objectUrl), { once: true });
@@ -711,7 +850,7 @@ function openManualZoom() {
 function openPageManual(source, legacyManual = null) {
   activePageManual = source;
   activeManualPage = 1;
-  document.getElementById("dialogContent").innerHTML = `<div class="dialog-body"><div class="dialog-head manual-dialog-head"><div><span class="section-kicker">${source.category === "technology" || legacyManual?.type === "tecnologia" ? "Manual de tecnologia" : "Manual de teclado"}</span><h2>${escapeHtml(source.title)}</h2><p>${escapeHtml(source.description || "Consulte o documento página por página.")}</p></div><button class="manual-search-toggle" id="manualSearchToggle" type="button" aria-label="Pesquisar no manual" title="Pesquisar no manual">${icon("search")}</button></div><form class="manual-inline-search" id="manualInlineSearch" hidden><label>${icon("search")}<input id="manualInlineSearchInput" type="search" placeholder="Procurar palavra ou assunto" /></label><button type="submit">Buscar</button></form><p class="manual-search-status" id="manualSearchStatus"></p><div class="manual-reader"><div class="manual-page-viewport"><figure class="manual-single-page"><img id="manualPageImage" src="${pageManualImage(source, 1)}" alt="${escapeHtml(source.title)}, página 1" title="Clique para ampliar" /></figure></div><div class="manual-reader-controls"><button type="button" id="dialogPrev" aria-label="Página anterior">← <span>Anterior</span></button><strong id="dialogCounter"></strong><button type="button" id="dialogNext" aria-label="Próxima página"><span>Próxima</span> →</button></div></div>${legacyManual?.alert ? `<div class="dialog-alert"><b>Atenção:</b> ${escapeHtml(legacyManual.alert)}</div>` : ""}${legacyManual?.type === "teclado" ? `<div class="manual-actions"><button class="pdf-button" type="button" id="generateDriverPdf">${icon("book")} Gerar PDF para o motorista</button></div>` : ""}<div class="dialog-source">${source.source ? `Fonte de treinamento: ${escapeHtml(source.source)}` : "Manual atualizado da biblioteca Smart Risk"}</div></div>`;
+  document.getElementById("dialogContent").innerHTML = `<div class="dialog-body"><div class="dialog-head manual-dialog-head"><div><span class="section-kicker">${source.category === "technology" || legacyManual?.type === "tecnologia" ? "Manual de tecnologia" : "Manual de teclado"}</span><h2>${escapeHtml(source.title)}</h2><p>${escapeHtml(source.description || "Consulte o documento página por página.")}</p></div><button class="manual-search-toggle" id="manualSearchToggle" type="button" aria-label="Pesquisar no manual" title="Pesquisar no manual">${icon("search")}</button></div><form class="manual-inline-search" id="manualInlineSearch" hidden><label>${icon("search")}<input id="manualInlineSearchInput" type="search" placeholder="Procurar palavra ou assunto" /></label><button type="submit">Buscar</button></form><p class="manual-search-status" id="manualSearchStatus"></p><div class="manual-reader"><div class="manual-page-viewport"><figure class="manual-single-page"><img id="manualPageImage" src="${pageManualImage(source, 1)}" alt="${escapeHtml(source.title)}, página 1" title="Clique para ampliar" /></figure></div><div class="manual-reader-controls"><button type="button" id="dialogPrev" aria-label="Página anterior">← <span>Anterior</span></button><strong id="dialogCounter"></strong><button type="button" id="dialogNext" aria-label="Próxima página"><span>Próxima</span> →</button></div></div>${legacyManual?.alert ? `<div class="dialog-alert"><b>Atenção:</b> ${escapeHtml(legacyManual.alert)}</div>` : ""}<div class="dialog-source">${source.source ? `Fonte de treinamento: ${escapeHtml(source.source)}` : "Manual atualizado da biblioteca Smart Risk"}</div></div>`;
   document.getElementById("dialogPrev").addEventListener("click", () => setPageManualPage(activeManualPage - 1));
   document.getElementById("dialogNext").addEventListener("click", () => setPageManualPage(activeManualPage + 1));
   document.getElementById("manualPageImage").addEventListener("click", openManualZoom);
@@ -721,7 +860,6 @@ function openPageManual(source, legacyManual = null) {
     if (!form.hidden) document.getElementById("manualInlineSearchInput").focus();
   });
   document.getElementById("manualInlineSearch").addEventListener("submit", (event) => { event.preventDefault(); searchPageManual(document.getElementById("manualInlineSearchInput").value.trim()); });
-  document.getElementById("generateDriverPdf")?.addEventListener("click", () => generateDriverPdf(legacyManual));
   manualDialog.showModal();
   setPageManualPage(1);
 }
@@ -909,6 +1047,8 @@ function drawPdfDevice(page, manual, activeTarget, colors) {
 }
 
 async function generateDriverPdf(manual) {
+  const officialTechnologyId = officialGuideByManual[manual?.id];
+  if (officialTechnologyId && downloadOfficialDriverGuide(officialTechnologyId)) return;
   if (!window.PDFLib) { showToast("Não foi possível carregar o gerador de PDF."); return; }
   const button = document.getElementById("generateDriverPdf");
   const original = button?.innerHTML;
@@ -970,6 +1110,7 @@ async function generateDriverPdf(manual) {
 }
 
 async function generateTechnologyDriverPdf(tech) {
+  if (downloadOfficialDriverGuide(tech?.id)) return;
   if (!window.PDFLib) { showToast("Não foi possível carregar o gerador de PDF."); return; }
   try {
     const { PDFDocument, StandardFonts, rgb } = PDFLib;
@@ -1022,7 +1163,7 @@ function plainMessageText(content = "") {
 function appendMessage(content, type = "bot", source = "") {
   const wrapper = document.createElement("div");
   wrapper.className = `message ${type === "user" ? "user-message" : "bot-message"}`;
-  wrapper.innerHTML = type === "bot" ? `<span class="message-avatar">${icon("bot")}</span><div><p>${content}</p><small>${source ? `Fonte: ${escapeHtml(source)}` : "Agora"}</small></div>` : `<div><p>${escapeHtml(content)}</p><small>Agora</small></div>`;
+  wrapper.innerHTML = type === "bot" ? `<span class="message-avatar">${icon("bot")}</span><div><p>${content}</p><small>${source ? `Fonte: ${escapeHtml(source)}` : "Agora"}</small></div>` : `<div><p>${escapeHtml(content).replace(/\n/g, "<br>")}</p><small>Agora</small></div>`;
   document.getElementById("chatMessages").appendChild(wrapper);
   currentCosmoConversation.push({ role: type === "user" ? "user" : "assistant", text: type === "user" ? String(content) : plainMessageText(content), source });
   wrapper.scrollIntoView({ behavior: "smooth", block: "end" });
@@ -1030,16 +1171,57 @@ function appendMessage(content, type = "bot", source = "") {
 function findAnswer(question) {
   const normalized = question.toLocaleLowerCase("pt-BR");
   const unsafeRequest = /(roubar|furtar|desviar|interceptar|sumir com|vender).{0,45}(carga|ve[ií]culo|rastreador|caminh[aã]o)|(?:burlar|desativar|enganar|bloquear).{0,40}(rastreador|monitoramento|central|sensor)|como.{0,35}(roubo|furto|desvio de carga)/i;
-  if (unsafeRequest.test(normalized)) return { answer: "Não posso orientar ações que facilitem roubo, desvio de carga, fraude ou evasão do monitoramento. Se houver uma ocorrência real, acione imediatamente a liderança e siga o protocolo de segurança da operação.", source: "Política de segurança do Cosmo" };
+  if (unsafeRequest.test(normalized)) return { answer: "Não posso orientar ações que facilitem roubo, desvio de carga, fraude ou evasão do monitoramento. Se houver uma ocorrência real, acione imediatamente a liderança e siga o protocolo de segurança da operação.", source: "Política de segurança do Cosmo", blocked: true };
   const custom = JSON.parse(localStorage.getItem("smartKnowledge") || "[]");
   const choices = [...builtInKnowledge, ...custom.map((item) => ({ keys: item.keywords, answer: escapeHtml(item.answer).replace(/\n/g,"<br>"), source: `Base ADM · ${item.title}` }))];
   const ranked = choices.map((item) => ({ item, score: item.keys.reduce((total, key) => total + (normalized.includes(key.toLocaleLowerCase("pt-BR")) ? 1 : 0), 0) })).sort((a,b) => b.score - a.score);
-  return ranked[0]?.score ? ranked[0].item : { answer: "Ainda não encontrei essa orientação na base. Tente citar o equipamento e a função desejada ou peça ao administrador para cadastrar o procedimento.", source: "Base de treinamento" };
+  return ranked[0]?.score ? { ...ranked[0].item, matched: true } : { answer: "Ainda não encontrei essa orientação na base. Tente citar o equipamento e a função desejada ou peça ao administrador para cadastrar o procedimento.", source: "Base de treinamento", matched: false };
 }
-document.getElementById("chatForm").addEventListener("submit", (event) => { event.preventDefault(); const input = document.getElementById("chatInput"); const question = input.value.trim(); if (!question) return; appendMessage(question,"user"); input.value = ""; const result = findAnswer(question); window.setTimeout(() => appendMessage(result.answer,"bot",result.source), 350); });
+const COSMO_ALLOWED_TOPIC = /(log[ií]stic|caminh|carreta|carga|motorista|condutor|transport|rota|entrega|coleta|rastrea|monitor|teclado|sensor|atuador|ve[ií]culo|placa|sinal|bloque|desbloque|tecnologia|sighra|ravex|onix|omnilink|sascar|positron|autotrac|manual|procedimento|ocorr[eê]ncia|risco|mapa|c[oó]digo q|fon[eé]tico)/i;
+const COSMO_FORBIDDEN_TOPIC = /(escreva|crie|gere|fa[cç]a).{0,25}(c[oó]digo|script|programa|site|app)|javascript|python|sql|html|css|receita|pol[ií]tica partid[aá]ria|investimento|diagn[oó]stico m[eé]dico/i;
+function isAllowedCosmoQuestion(question) {
+  const custom = JSON.parse(localStorage.getItem("smartKnowledge") || "[]");
+  const customMatch = custom.some((item) => (item.keywords || []).some((key) => normalizeSearchText(question).includes(normalizeSearchText(key))));
+  return !COSMO_FORBIDDEN_TOPIC.test(question) && (COSMO_ALLOWED_TOPIC.test(question) || customMatch);
+}
+async function askNvidiaCosmo(question) {
+  const config = JSON.parse(localStorage.getItem("smartNvidiaConfigV1") || "{}");
+  if (!config.enabled || !config.apiKey || !config.model) return null;
+  const custom = JSON.parse(localStorage.getItem("smartKnowledge") || "[]");
+  const context = [...builtInKnowledge.slice(0, 18), ...custom.slice(0, 18)].map((item) => `${(item.keys || item.keywords || []).join(", ")}: ${plainMessageText(item.answer || "")}`).join("\n").slice(0, 12000);
+  const response = await fetch(config.endpoint || "https://integrate.api.nvidia.com/v1/chat/completions", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${config.apiKey}` },
+    body: JSON.stringify({ model: config.model, temperature: 0.2, max_tokens: 650, messages: [
+      { role: "system", content: `Você é o Cosmo, assistente operacional da Smart Risk. Responda somente sobre logística, transporte rodoviário, rastreamento, tecnologias e procedimentos presentes no contexto. Recuse programação, criação de códigos, assuntos pessoais e qualquer tema fora desse escopo. Nunca ensine a burlar rastreamento, segurança, bloqueios ou monitoramento. Seja claro, curto e operacional. Contexto:\n${context}` },
+      { role: "user", content: question }
+    ] })
+  });
+  if (!response.ok) throw new Error(`NVIDIA API ${response.status}`);
+  const data = await response.json();
+  return data.choices?.[0]?.message?.content?.trim() || null;
+}
+document.getElementById("chatForm").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const input = document.getElementById("chatInput");
+  const question = input.value.trim();
+  if (!question) return;
+  appendMessage(question,"user");
+  input.value = "";
+  const result = findAnswer(question);
+  if (result.blocked || result.matched) { window.setTimeout(() => appendMessage(result.answer,"bot",result.source), 250); return; }
+  if (!isAllowedCosmoQuestion(question)) { appendMessage("Posso ajudar somente com logística, transporte, rastreamento, tecnologias, manuais e procedimentos operacionais cadastrados. Não elaboro códigos nem respondo assuntos fora desse escopo.", "bot", "Limites do Cosmo"); return; }
+  try {
+    const answer = await askNvidiaCosmo(question);
+    appendMessage(answer || result.answer, "bot", answer ? "Cosmo · NVIDIA NIM" : result.source);
+  } catch (error) {
+    console.error(error);
+    appendMessage("A integração NVIDIA não respondeu agora. Consulte a base local ou peça ao administrador para revisar a configuração da API.", "bot", "Integração NVIDIA indisponível");
+  }
+});
 document.getElementById("chatInput").addEventListener("keydown", (event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); document.getElementById("chatForm").requestSubmit(); } });
 document.querySelectorAll(".suggestions button").forEach((button) => button.addEventListener("click", () => { document.getElementById("chatInput").value = button.textContent; document.getElementById("chatForm").requestSubmit(); }));
-document.getElementById("clearChat").addEventListener("click", () => { currentCosmoConversation = []; document.getElementById("chatMessages").innerHTML = `<div class="message bot-message"><span class="message-avatar">${icon("bot")}</span><div><p>Conversa limpa. Como posso ajudar?</p><small>Agora</small></div></div>`; });
+document.getElementById("clearChat")?.remove();
 document.getElementById("saveChatContext").addEventListener("click", () => {
   const userMessages = currentCosmoConversation.filter((message) => message.role === "user");
   const assistantMessages = currentCosmoConversation.filter((message) => message.role === "assistant");
@@ -1056,6 +1238,63 @@ document.getElementById("saveChatContext").addEventListener("click", () => {
   localStorage.setItem("smartKnowledge", JSON.stringify(knowledge));
   showToast("Conversa salva e adicionada ao contexto do Cosmo.");
 });
+
+document.querySelectorAll("[data-static-media]").forEach((button) => button.addEventListener("click", () => {
+  document.getElementById("mediaDialogCategory").textContent = "Passo a passo";
+  document.getElementById("mediaDialogTitle").textContent = button.dataset.mediaTitle || "Imagem ampliada";
+  document.getElementById("mediaDialogDescription").textContent = "Use a imagem como referência visual e confirme os dados antes de concluir o procedimento.";
+  document.getElementById("mediaDialogImage").src = button.dataset.staticMedia;
+  document.getElementById("mediaDialog").showModal();
+}));
+
+const quickPanels = [document.getElementById("floatingCosmoPanel"), document.getElementById("floatingNotesPanel")];
+const closeQuickPanels = () => quickPanels.forEach((panel) => { if (panel) panel.hidden = true; });
+const quickMenu = document.getElementById("workspaceFabMenu");
+document.getElementById("workspaceFabToggle")?.addEventListener("click", (event) => {
+  const open = quickMenu.hidden;
+  quickMenu.hidden = !open;
+  event.currentTarget.setAttribute("aria-expanded", String(open));
+  event.currentTarget.textContent = open ? "×" : "•••";
+});
+document.getElementById("openFloatingCosmo")?.addEventListener("click", () => { closeQuickPanels(); document.getElementById("floatingCosmoPanel").hidden = false; quickMenu.hidden = true; });
+document.getElementById("openFloatingNotes")?.addEventListener("click", () => { closeQuickPanels(); document.getElementById("floatingNotesPanel").hidden = false; quickMenu.hidden = true; renderQuickNotes(); });
+document.querySelectorAll("[data-close-quick-panel]").forEach((button) => button.addEventListener("click", closeQuickPanels));
+
+const appendQuickCosmoMessage = (text, role) => {
+  const target = document.getElementById("floatingCosmoMessages");
+  const message = document.createElement("div");
+  message.className = `quick-message ${role}`;
+  message.textContent = text;
+  target.appendChild(message);
+  target.scrollTop = target.scrollHeight;
+};
+document.getElementById("floatingCosmoForm")?.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const input = document.getElementById("floatingCosmoInput");
+  const question = input.value.trim();
+  if (!question) return;
+  appendQuickCosmoMessage(question, "user"); input.value = "";
+  const local = findAnswer(question);
+  if (local.blocked || local.matched) { appendQuickCosmoMessage(plainMessageText(local.answer), "bot"); return; }
+  if (!isAllowedCosmoQuestion(question)) { appendQuickCosmoMessage("Posso ajudar somente com logística, rastreamento, transportes, manuais e procedimentos operacionais.", "bot"); return; }
+  try { appendQuickCosmoMessage((await askNvidiaCosmo(question)) || local.answer, "bot"); }
+  catch { appendQuickCosmoMessage("A integração está indisponível agora. Tente novamente ou consulte os manuais.", "bot"); }
+});
+
+const QUICK_NOTES_KEY = "smartQuickNotesV1";
+function renderQuickNotes() {
+  const target = document.getElementById("quickNotesList");
+  if (!target) return;
+  const notes = JSON.parse(localStorage.getItem(QUICK_NOTES_KEY) || "[]");
+  target.innerHTML = notes.length ? notes.map((note) => `<article><div><b>${note.type === "plate" ? escapeHtml(note.plate) : "Nota livre"}</b><small>${note.type === "plate" ? `${escapeHtml(note.date)} · ${escapeHtml(note.time)}` : new Date(note.createdAt).toLocaleString("pt-BR")}</small><p>${escapeHtml(note.text || note.observation)}</p></div><button type="button" data-delete-quick-note="${note.id}" aria-label="Excluir anotação">×</button></article>`).join("") : `<p class="quick-notes-empty">Nenhuma anotação salva.</p>`;
+  target.querySelectorAll("[data-delete-quick-note]").forEach((button) => button.addEventListener("click", () => { localStorage.setItem(QUICK_NOTES_KEY, JSON.stringify(notes.filter((note) => note.id !== button.dataset.deleteQuickNote))); renderQuickNotes(); }));
+}
+document.querySelectorAll("[data-note-tab]").forEach((button) => button.addEventListener("click", () => {
+  document.querySelectorAll("[data-note-tab]").forEach((item) => item.classList.toggle("active", item === button));
+  document.querySelectorAll("[data-note-panel]").forEach((panel) => panel.classList.toggle("active", panel.dataset.notePanel === button.dataset.noteTab));
+}));
+document.getElementById("freeNoteForm")?.addEventListener("submit", (event) => { event.preventDefault(); const notes = JSON.parse(localStorage.getItem(QUICK_NOTES_KEY) || "[]"); notes.unshift({ id: crypto.randomUUID(), type: "free", text: document.getElementById("freeNoteText").value.trim(), createdAt: Date.now() }); localStorage.setItem(QUICK_NOTES_KEY, JSON.stringify(notes)); event.target.reset(); renderQuickNotes(); });
+document.getElementById("plateNoteForm")?.addEventListener("submit", (event) => { event.preventDefault(); const notes = JSON.parse(localStorage.getItem(QUICK_NOTES_KEY) || "[]"); notes.unshift({ id: crypto.randomUUID(), type: "plate", plate: document.getElementById("plateNotePlate").value.trim().toUpperCase(), date: document.getElementById("plateNoteDate").value, time: document.getElementById("plateNoteTime").value, observation: document.getElementById("plateNoteObservation").value.trim(), createdAt: Date.now() }); localStorage.setItem(QUICK_NOTES_KEY, JSON.stringify(notes)); event.target.reset(); renderQuickNotes(); });
 
 const credentialKey = "smartAdminCredentialV3";
 const sessionKey = "smartAdminSessionV3";

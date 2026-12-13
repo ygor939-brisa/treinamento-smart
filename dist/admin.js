@@ -1,34 +1,60 @@
 const ADMIN_LOGIN = "admin@smartrisk.com.br";
 const ADMIN_PASSWORD = "SmartRisk@2026";
 const ADMIN_SESSION_KEY = "smartAdminAuthenticatedV4";
+const USERS_KEY = "smartUsersV1";
+const CURRENT_USER_KEY = "smartCurrentUserV1";
+const SUGGESTIONS_KEY = "smartSuggestionsV1";
+const NVIDIA_CONFIG_KEY = "smartNvidiaConfigV1";
 const escapeAdminHtml = (value = "") => String(value).replace(/[&<>'"]/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "'": "&#39;", '"': "&quot;" }[character]));
 const DEFAULT_COSMO_KNOWLEDGE = [
-  { keywords: ["caminhão", "caminhao", "truck"], answer: "Caminhão é um veículo rodoviário projetado principalmente para transportar cargas. Ele pode ter carroceria própria ou trabalhar como cavalo mecânico, tracionando uma carreta ou semirreboque." },
+  { keywords: ["caminhão", "caminhao", "truck", "tipos de caminhão", "tipos de caminhao"], answer: "Caminhão é um veículo rodoviário projetado para transportar cargas. Entre as configurações mais comuns estão VUC/3⁄4, toco, truck ou trucado e cavalo mecânico com semirreboque. A carroceria pode ser baú, sider, graneleira, tanque, frigorífica, cegonha, prancha ou outro modelo adequado à carga." },
   { keywords: ["logística", "logistica"], answer: "Logística é o planejamento e o controle do fluxo de mercadorias, informações e recursos desde a origem até o destino. Ela envolve coleta, armazenagem, transporte, rastreamento e entrega." },
   { keywords: ["carreta", "semirreboque", "semi reboque"], answer: "Carreta é o conjunto usado no transporte de cargas formado, em geral, por um cavalo mecânico e um semirreboque. O semirreboque não possui tração própria e depende do cavalo mecânico." },
   { keywords: ["cavalo mecânico", "cavalo mecanico"], answer: "Cavalo mecânico é a parte motorizada do conjunto rodoviário. Ele possui cabine e motor e é responsável por tracionar a carreta ou o semirreboque." },
   { keywords: ["rota", "itinerário", "itinerario"], answer: "Rota é o caminho planejado entre a origem e o destino. Na operação logística, ela considera pontos de parada, restrições, horários, riscos e o tempo estimado de chegada." },
   { keywords: ["carga", "embarque", "coleta", "entrega"], answer: "Carga é o conjunto de mercadorias transportadas. O fluxo normalmente passa por coleta, conferência, embarque, transporte, monitoramento, descarga e confirmação da entrega." },
   { keywords: ["rastreamento", "monitoramento"], answer: "Rastreamento acompanha a posição e os eventos do veículo por tecnologias embarcadas. O monitoramento usa essas informações para apoiar a operação, identificar desvios e tratar ocorrências conforme o procedimento autorizado." },
+  { keywords: ["motorista", "condutor"], answer: "O motorista ou condutor é o profissional responsável pela condução segura do veículo, pela conferência operacional e pela comunicação de ocorrências durante a viagem." },
+  { keywords: ["transportadora", "embarcador", "destinatário", "destinatario"], answer: "O embarcador é quem contrata ou origina o transporte da carga; a transportadora executa o deslocamento; e o destinatário recebe a mercadoria no destino." },
+  { keywords: ["janela", "lead time", "prazo"], answer: "Janela é o período permitido para coleta ou entrega. Lead time é o tempo total entre o início e a conclusão de um processo logístico, incluindo espera, transporte e conferências." },
+  { keywords: ["lacre", "lacres"], answer: "O lacre ajuda a preservar e comprovar a integridade do compartimento de carga. Seu número e condição devem ser conferidos e registrados conforme o procedimento da operação." },
 ];
 const normalizeCosmoText = (value = "") => String(value).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("pt-BR");
 
 const loginForm = document.getElementById("adminAccessForm");
 if (loginForm) {
-  loginForm.addEventListener("submit", (event) => {
+  loginForm.addEventListener("submit", async (event) => {
     event.preventDefault();
     const email = document.getElementById("adminAccessEmail").value.trim().toLowerCase();
     const password = document.getElementById("adminAccessPassword").value;
-    const valid = email === ADMIN_LOGIN && password === ADMIN_PASSWORD;
+    const passwordHash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(password)).then((buffer) => [...new Uint8Array(buffer)].map((byte) => byte.toString(16).padStart(2, "0")).join(""));
+    const storedUser = JSON.parse(localStorage.getItem(USERS_KEY) || "[]").find((user) => user.email === email && user.passwordHash === passwordHash);
+    const builtInAdmin = email === ADMIN_LOGIN && password === ADMIN_PASSWORD;
+    const valid = builtInAdmin || Boolean(storedUser);
     document.getElementById("loginError").hidden = valid;
     if (!valid) return;
-    localStorage.setItem(ADMIN_SESSION_KEY, "true");
-    window.location.href = "admin.html#settings";
+    const currentUser = builtInAdmin ? { name: "Administrador Smart Risk", email, role: "admin" } : { name: storedUser.name, email: storedUser.email, role: storedUser.role };
+    localStorage.setItem(CURRENT_USER_KEY, JSON.stringify(currentUser));
+    if (currentUser.role === "admin") {
+      localStorage.setItem(ADMIN_SESSION_KEY, "true");
+      window.location.href = "admin.html#settings";
+    } else {
+      localStorage.removeItem(ADMIN_SESSION_KEY);
+      localStorage.setItem("smartCoordinatorAuthenticatedV1", "true");
+      window.location.href = "index.html#painel";
+    }
   });
 }
 
 if (document.body.hasAttribute("data-admin-page")) {
   if (localStorage.getItem(ADMIN_SESSION_KEY) !== "true") window.location.replace("admin-login.html");
+
+  const adminCosmoStatus = document.querySelector(".cosmo-workspace > header small");
+  if (adminCosmoStatus) adminCosmoStatus.textContent = "Ambiente administrativo";
+  const cosmoSettingsButton = document.getElementById("openCosmoSettings");
+  cosmoSettingsButton.setAttribute("aria-label", "Configurar o Cosmo e o conteúdo");
+  cosmoSettingsButton.title = "Configurações";
+  document.getElementById("adminChatInput").placeholder = "Pergunte ao Cosmo... Enter para enviar";
 
   let toastTimer;
   const showAdminToast = (message) => {
@@ -43,6 +69,10 @@ if (document.body.hasAttribute("data-admin-page")) {
     localStorage.removeItem(ADMIN_SESSION_KEY);
     window.location.href = "admin-login.html";
   });
+  document.getElementById("adminBackButton")?.addEventListener("click", () => {
+    if (history.length > 1) history.back();
+    else window.location.href = "index.html#inicio";
+  });
 
   const activateAdminPage = (name) => {
     const activeButton = document.querySelector(`[data-admin-page-tab="${name}"]`);
@@ -53,7 +83,8 @@ if (document.body.hasAttribute("data-admin-page")) {
   };
   document.querySelectorAll("[data-admin-page-tab]").forEach((button) => button.addEventListener("click", () => activateAdminPage(button.dataset.adminPageTab)));
   const initialAdminPage = location.hash.slice(1);
-  if (["library", "cosmo", "settings"].includes(initialAdminPage)) activateAdminPage(initialAdminPage);
+  if (["cosmo", "settings"].includes(initialAdminPage)) activateAdminPage(initialAdminPage);
+  else activateAdminPage("settings");
 
   document.getElementById("openCosmoSettings").addEventListener("click", () => activateAdminPage("settings"));
   document.querySelectorAll("[data-settings-tab]").forEach((button) => button.addEventListener("click", () => {
@@ -97,9 +128,9 @@ if (document.body.hasAttribute("data-admin-page")) {
   });
 
   const renderAdminManuals = async () => {
-    const items = await window.ManualStore.list();
+    const items = (await window.ManualStore.list()).filter((item) => ["keyboard", "technology"].includes(item.category));
     const target = document.getElementById("adminManualUploadsList");
-    const categoryLabels = { keyboard: "Manual do teclado", technology: "Tecnologia/software", driver: "PDF para o motorista" };
+    const categoryLabels = { keyboard: "Manual do teclado", technology: "Tecnologia/software" };
     target.innerHTML = items.length ? items.sort((a, b) => b.createdAt - a.createdAt).map((item) => `<article><span><b>${escapeAdminHtml(item.title)}</b><small>${escapeAdminHtml(item.technologyName)} · ${categoryLabels[item.category] || "Documento"}</small></span><button type="button" data-delete-manual="${item.id}" aria-label="Excluir ${escapeAdminHtml(item.title)}">Excluir</button></article>`).join("") : `<article><span><b>Nenhum manual adicionado</b><small>Os documentos enviados aparecerão aqui e na biblioteca pública.</small></span></article>`;
     target.querySelectorAll("[data-delete-manual]").forEach((button) => button.addEventListener("click", async () => {
       await window.ManualStore.remove(button.dataset.deleteManual);
@@ -118,10 +149,47 @@ if (document.body.hasAttribute("data-admin-page")) {
     showAdminToast("Manual adicionado e publicado na biblioteca local.");
   });
 
+  const mediaObjectUrls = { "risk-map": [], news: [] };
+  const mediaLabels = { "risk-map": "Mapa de risco", news: "Novidade" };
+  const renderAdminMedia = async (category, targetId) => {
+    mediaObjectUrls[category].forEach((url) => URL.revokeObjectURL(url));
+    mediaObjectUrls[category] = [];
+    const items = (await window.ManualStore.list()).filter((item) => item.category === category).sort((a, b) => b.createdAt - a.createdAt);
+    const target = document.getElementById(targetId);
+    target.innerHTML = items.length ? items.map((item) => {
+      const url = URL.createObjectURL(item.file);
+      mediaObjectUrls[category].push(url);
+      return `<article class="media-admin-item"><img src="${url}" alt="" /><span><b>${escapeAdminHtml(item.title)}</b><small>${escapeAdminHtml(item.fileName)}${item.description ? ` · ${escapeAdminHtml(item.description)}` : ""}</small></span><button type="button" data-delete-media="${item.id}" aria-label="Excluir ${escapeAdminHtml(item.title)}">Excluir</button></article>`;
+    }).join("") : `<article><span><b>Nenhum conteúdo publicado</b><small>As imagens adicionadas aparecerão aqui.</small></span></article>`;
+    target.querySelectorAll("[data-delete-media]").forEach((button) => button.addEventListener("click", async () => {
+      await window.ManualStore.remove(button.dataset.deleteMedia);
+      await renderAdminMedia(category, targetId);
+      showAdminToast(`${mediaLabels[category]} removido(a).`);
+    }));
+  };
+  const registerMediaForm = (formId, category, titleId, descriptionId, filesId, targetId) => {
+    document.getElementById(formId).addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const title = document.getElementById(titleId).value.trim();
+      const description = document.getElementById(descriptionId).value.trim();
+      const files = [...document.getElementById(filesId).files];
+      if (!files.length) { showAdminToast("Selecione ao menos uma imagem."); return; }
+      for (let index = 0; index < files.length; index += 1) {
+        const file = files[index];
+        await window.ManualStore.add({ id: crypto.randomUUID(), category, title: files.length > 1 ? `${title} · ${index + 1}` : title, description, fileName: file.name, mime: file.type, size: file.size, createdAt: Date.now() + index, file });
+      }
+      event.target.reset();
+      await renderAdminMedia(category, targetId);
+      showAdminToast(`${files.length} imagem(ns) publicada(s) em ${mediaLabels[category]}.`);
+    });
+  };
+  registerMediaForm("riskMapUploadForm", "risk-map", "riskMapTitle", "riskMapDescription", "riskMapFiles", "riskMapAdminList");
+  registerMediaForm("newsUploadForm", "news", "newsTitle", "newsDescription", "newsFiles", "newsAdminList");
+
   let adminConversation = [];
   const appendAdminChat = (text, role) => {
     const target = document.getElementById("adminChatMessages");
-    target.insertAdjacentHTML("beforeend", `<div class="admin-chat-message ${role}">${role === "bot" ? '<img src="assets/analista-smart-robot.png" alt="" />' : ""}<p>${escapeAdminHtml(text)}</p></div>`);
+    target.insertAdjacentHTML("beforeend", `<div class="admin-chat-message ${role}">${role === "bot" ? '<img src="assets/analista-smart-robot.png" alt="" />' : ""}<p>${escapeAdminHtml(text).replace(/\n/g, "<br>")}</p></div>`);
     adminConversation.push({ role: role === "bot" ? "assistant" : "user", text: String(text) });
     target.scrollTop = target.scrollHeight;
   };
@@ -165,7 +233,66 @@ if (document.body.hasAttribute("data-admin-page")) {
     showAdminToast("Conversa salva no contexto do Cosmo.");
   });
 
+  const renderAdminUsers = () => {
+    const users = JSON.parse(localStorage.getItem(USERS_KEY) || "[]");
+    const target = document.getElementById("adminUsersList");
+    target.innerHTML = users.length ? users.map((user) => `<article><span><b>${escapeAdminHtml(user.name)}</b><small>${escapeAdminHtml(user.email)} · ${user.role === "admin" ? "Administrador" : "Coordenador"}</small></span><button type="button" data-delete-user="${user.id}">Excluir</button></article>`).join("") : `<article><span><b>Nenhum usuário adicional</b><small>Cadastre coordenadores ou outros administradores pelo formulário.</small></span></article>`;
+    target.querySelectorAll("[data-delete-user]").forEach((button) => button.addEventListener("click", () => {
+      localStorage.setItem(USERS_KEY, JSON.stringify(users.filter((user) => user.id !== button.dataset.deleteUser)));
+      renderAdminUsers();
+      showAdminToast("Usuário removido.");
+    }));
+  };
+  document.getElementById("adminUserForm")?.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const email = document.getElementById("adminUserEmail").value.trim().toLowerCase();
+    const users = JSON.parse(localStorage.getItem(USERS_KEY) || "[]");
+    if (email === ADMIN_LOGIN || users.some((user) => user.email === email)) { showAdminToast("Já existe um usuário com este e-mail."); return; }
+    const password = document.getElementById("adminUserPassword").value;
+    const passwordHash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(password)).then((buffer) => [...new Uint8Array(buffer)].map((byte) => byte.toString(16).padStart(2, "0")).join(""));
+    users.unshift({ id: crypto.randomUUID(), name: document.getElementById("adminUserName").value.trim(), email, role: document.getElementById("adminUserRole").value, passwordHash, createdAt: new Date().toISOString() });
+    localStorage.setItem(USERS_KEY, JSON.stringify(users));
+    event.target.reset();
+    renderAdminUsers();
+    showAdminToast("Usuário criado com sucesso.");
+  });
+
+  const renderAdminSuggestions = () => {
+    const suggestions = JSON.parse(localStorage.getItem(SUGGESTIONS_KEY) || "[]").sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+    const target = document.getElementById("adminSuggestionsList");
+    target.innerHTML = suggestions.length ? suggestions.map((item) => `<article class="suggestion-admin-item"><span><em>${escapeAdminHtml(item.type)}</em><b>${escapeAdminHtml(item.name)}</b><small>${new Date(item.createdAt).toLocaleString("pt-BR")}</small><p>${escapeAdminHtml(item.description)}</p></span><button type="button" data-delete-suggestion="${item.id}">Excluir</button></article>`).join("") : `<article><span><b>Nenhuma sugestão recebida</b><small>As mensagens enviadas pelos operadores aparecerão somente aqui.</small></span></article>`;
+    target.querySelectorAll("[data-delete-suggestion]").forEach((button) => button.addEventListener("click", () => {
+      localStorage.setItem(SUGGESTIONS_KEY, JSON.stringify(suggestions.filter((item) => item.id !== button.dataset.deleteSuggestion)));
+      renderAdminSuggestions();
+      showAdminToast("Sugestão removida.");
+    }));
+  };
+
+  const loadNvidiaConfig = () => {
+    const config = JSON.parse(localStorage.getItem(NVIDIA_CONFIG_KEY) || "{}");
+    document.getElementById("nvidiaEndpoint").value = config.endpoint || "https://integrate.api.nvidia.com/v1/chat/completions";
+    document.getElementById("nvidiaModel").value = config.model || "meta/llama-3.1-8b-instruct";
+    document.getElementById("nvidiaApiKey").value = "";
+    document.getElementById("nvidiaApiKey").placeholder = config.apiKey ? "Chave já salva · digite para substituir" : "nvapi-...";
+    document.getElementById("nvidiaEnabled").checked = Boolean(config.enabled);
+  };
+  document.getElementById("nvidiaConfigForm")?.addEventListener("submit", (event) => {
+    event.preventDefault();
+    const previous = JSON.parse(localStorage.getItem(NVIDIA_CONFIG_KEY) || "{}");
+    const typedKey = document.getElementById("nvidiaApiKey").value.trim();
+    const config = { endpoint: document.getElementById("nvidiaEndpoint").value.trim(), model: document.getElementById("nvidiaModel").value.trim(), apiKey: typedKey || previous.apiKey || "", enabled: document.getElementById("nvidiaEnabled").checked };
+    if (config.enabled && !config.apiKey) { showAdminToast("Informe a chave da NVIDIA antes de ativar."); return; }
+    localStorage.setItem(NVIDIA_CONFIG_KEY, JSON.stringify(config));
+    loadNvidiaConfig();
+    showAdminToast("Configuração da NVIDIA salva neste navegador.");
+  });
+
   renderAdminFiles();
   renderCosmoContexts();
+  renderAdminMedia("risk-map", "riskMapAdminList").catch(() => showAdminToast("Não foi possível carregar os mapas."));
+  renderAdminMedia("news", "newsAdminList").catch(() => showAdminToast("Não foi possível carregar as novidades."));
   renderAdminManuals().catch(() => showAdminToast("Não foi possível carregar os manuais neste navegador."));
+  renderAdminUsers();
+  renderAdminSuggestions();
+  loadNvidiaConfig();
 }

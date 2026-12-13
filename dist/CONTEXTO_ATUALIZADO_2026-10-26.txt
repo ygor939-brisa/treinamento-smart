@@ -115,3 +115,11 @@ ATUALIZAÇÃO 31/10/2026
 - A interface duplicada “Treinar Cosmo” foi removida. O administrador conversa na aba Cosmo, salva a conversa e gerencia os contextos na Configuração.
 - A base padrão inclui definições de caminhão/truck, carreta, cavalo mecânico, logística, rota, carga, entrega e rastreamento.
 
+ATUALIZAÇÃO 05/11/2026
+- O Cosmo envia com Enter e usa Shift+Enter somente para quebra de linha; as mensagens preservam as quebras intencionais.
+- A antiga interface duplicada de treinamento foi removida. O administrador ensina o Cosmo conversando na aba principal e usando “Salvar conversa”.
+- O conhecimento padrão passou a explicar tipos de caminhão e carroceria, motorista, embarcador, transportadora, destinatário, janela, lead time e lacres.
+- Foram criadas as páginas públicas “Mapa de risco” e “Novidades”.
+- A Configuração administrativa permite enviar várias imagens, publicar e excluir mapas de risco e novidades. Os arquivos ficam no IndexedDB deste navegador.
+- Assim que os novos PDFs forem recebidos, substituir logos e referências institucionais BRK por Smart Risk, remover contatos e preservar referências técnicas ao padrão BR conforme orientação do usuário.
+

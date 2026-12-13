@@ -1,0 +1,217 @@
+{
+  "name": "smart-risk-icons",
+  "style": "smart-risk-outline",
+  "framework": "svg",
+  "grid": 24,
+  "icons": [
+    {
+      "name": "home",
+      "label": "Início",
+      "group": "navigation",
+      "tags": [
+        "inicio",
+        "casa"
+      ],
+      "component": "HomeIcon"
+    },
+    {
+      "name": "keyboard",
+      "label": "Manuais de teclado",
+      "group": "navigation",
+      "tags": [
+        "teclado",
+        "manual"
+      ],
+      "component": "KeyboardIcon"
+    },
+    {
+      "name": "technology",
+      "label": "Manuais de tecnologia",
+      "group": "navigation",
+      "tags": [
+        "software",
+        "monitor",
+        "sistema"
+      ],
+      "component": "TechnologyIcon"
+    },
+    {
+      "name": "unlock",
+      "label": "Desbloqueio sem sinal",
+      "group": "navigation",
+      "tags": [
+        "desbloqueio",
+        "cadeado",
+        "seguranca"
+      ],
+      "component": "UnlockIcon"
+    },
+    {
+      "name": "tools",
+      "label": "Ferramentas",
+      "group": "navigation",
+      "tags": [
+        "ferramentas",
+        "recursos"
+      ],
+      "component": "ToolsIcon"
+    },
+    {
+      "name": "map-risk",
+      "label": "Mapa de risco",
+      "group": "tools",
+      "tags": [
+        "mapa",
+        "risco",
+        "regiao"
+      ],
+      "component": "MapRiskIcon"
+    },
+    {
+      "name": "news",
+      "label": "Novidades",
+      "group": "tools",
+      "tags": [
+        "novidades",
+        "noticias",
+        "comunicado"
+      ],
+      "component": "NewsIcon"
+    },
+    {
+      "name": "cosmo",
+      "label": "Cosmo",
+      "group": "navigation",
+      "tags": [
+        "cosmo",
+        "robo",
+        "assistente"
+      ],
+      "component": "CosmoIcon"
+    },
+    {
+      "name": "settings",
+      "label": "Configurações",
+      "group": "navigation",
+      "tags": [
+        "configuracoes",
+        "ajustes",
+        "admin"
+      ],
+      "component": "SettingsIcon"
+    },
+    {
+      "name": "admin-lock",
+      "label": "Área administrativa",
+      "group": "navigation",
+      "tags": [
+        "admin",
+        "login",
+        "cadeado"
+      ],
+      "component": "AdminLockIcon"
+    },
+    {
+      "name": "vgeo-map",
+      "label": "VGeo",
+      "group": "tools",
+      "tags": [
+        "vgeo",
+        "mapa",
+        "geografia",
+        "rodovia"
+      ],
+      "component": "VgeoMapIcon"
+    },
+    {
+      "name": "nc-communication",
+      "label": "NC Maker",
+      "group": "tools",
+      "tags": [
+        "nc",
+        "comunicacao",
+        "documento",
+        "ocorrencia"
+      ],
+      "component": "NcCommunicationIcon"
+    },
+    {
+      "name": "vehicle-alert",
+      "label": "SINAL PRF",
+      "group": "tools",
+      "tags": [
+        "prf",
+        "sinal",
+        "veiculo",
+        "alerta"
+      ],
+      "component": "VehicleAlertIcon"
+    },
+    {
+      "name": "manual-operational",
+      "label": "Manual operacional",
+      "group": "featured",
+      "tags": [
+        "manual",
+        "livro",
+        "procedimento"
+      ],
+      "component": "ManualOperationalIcon"
+    },
+    {
+      "name": "unlock-operational",
+      "label": "Desbloqueio operacional",
+      "group": "featured",
+      "tags": [
+        "desbloqueio",
+        "seguranca",
+        "sinal"
+      ],
+      "component": "UnlockOperationalIcon"
+    },
+    {
+      "name": "cosmo-assistant",
+      "label": "Assistente Cosmo",
+      "group": "featured",
+      "tags": [
+        "cosmo",
+        "assistente",
+        "conversa"
+      ],
+      "component": "CosmoAssistantIcon"
+    },
+    {
+      "name": "phonetic-code",
+      "label": "Código fonético",
+      "group": "tools",
+      "tags": [
+        "fonetico",
+        "radio",
+        "comunicacao"
+      ],
+      "component": "PhoneticCodeIcon"
+    },
+    {
+      "name": "suggestion",
+      "label": "Sugestões",
+      "group": "tools",
+      "tags": [
+        "sugestao",
+        "ideia",
+        "mensagem"
+      ],
+      "component": "SuggestionIcon"
+    },
+    {
+      "name": "users-manage",
+      "label": "Gerenciar usuários",
+      "group": "admin",
+      "tags": [
+        "usuarios",
+        "cadastro",
+        "equipe"
+      ],
+      "component": "UsersManageIcon"
+    }
+  ]
+}

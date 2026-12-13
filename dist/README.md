@@ -42,13 +42,33 @@ Portal estático de apoio à operação Smart Risk. A primeira versão inclui:
 - item “Configurações” no menu normal do portal enquanto a sessão ADM estiver ativa, preservando também a opção “Sair da Área ADM”.
 - tutoriais em vídeo de desbloqueio para Autotrac, Omnilink, Onixsat e Positron, abertos por um player compacto na tecnologia correspondente;
 - biblioteca administrativa com os ícones fornecidos para manuais, Cosmo e desbloqueio;
-- categoria administrativa “PDF para o motorista”, publicada no cartão da tecnologia e removível pela configuração;
-- exclusão de manuais, PDFs do motorista, arquivos do Cosmo e contextos salvos;
+- opção “PDF para o motorista” retirada temporariamente até a atualização dos materiais;
+- exclusão de manuais, arquivos do Cosmo e contextos salvos;
 - conversas do Cosmo podem ser salvas pelo administrador e passam a compor a base local de respostas;
 - base leve incorporada sobre logística, transporte rodoviário, caminhões e rastreabilidade de carga.
 - envio das mensagens do Cosmo com Enter; Shift+Enter permanece disponível para uma quebra de linha intencional;
 - treinamento duplicado removido da Configuração: o administrador ensina pelo próprio chat do Cosmo e salva a conversa como contexto;
 - base padrão ampliada com definições de caminhão, carreta, cavalo mecânico, rota, carga, logística e rastreamento.
+- páginas públicas “Mapa de risco” e “Novidades”, alimentadas pelo administrador com uma ou várias imagens;
+- configuração administrativa para publicar e excluir mapas e novidades, armazenados localmente em IndexedDB;
+- conhecimento logístico ampliado com tipos de caminhão e carroceria, motorista, embarcador, transportadora, destinatário, janela, lead time e lacres.
+- guias oficiais do motorista para OnixSat, Omnilink, Sascar Tablet e Sascar TD50, revisados com a identidade Smart Risk, sem os blocos de telefone antigos e vinculados diretamente à tecnologia correspondente.
+- cópias finais disponíveis em `output/pdf/` e cópias usadas pelo portal em `assets/driver-guides/`.
+- landing page renovada incorporada ao projeto completo, preservando os manuais, o Cosmo, a Área ADM e os conteúdos existentes;
+- abertura sem botão de pular: o Cosmo voa até a marca Smart Risk, apoia o braço e pisca antes de liberar o portal;
+- menu reorganizado com “Ferramentas”, reunindo Mapa de risco e Novidades;
+- biblioteca própria com 10 ícones vetoriais validados em `assets/icons/`, aplicada à navegação e preparada para abas futuras.
+- correção final da abertura: o Cosmo termina depois do nome Smart Risk, apoia somente o braço no “K” e executa uma piscadinha claramente visível; a abertura também aparece ao iniciar com sessão ADM;
+- todo o menu foi movido para o botão circular de três traços da landing renovada, abrindo em painel lateral com Ferramentas, Área ADM e as demais páginas.
+- páginas independentes para VGeo/DNIT, NC Maker e SINAL/PRF, cada uma com documento explicativo, captura real da interface e botão para abrir o serviço;
+- submenu de Ferramentas sem página intermediária: VGeo, NC Maker, SINAL, Mapa de risco e Novidades;
+- biblioteca ampliada para 13 ícones vetoriais originais e validados, incluindo mapa geográfico, comunicação de NC e alerta de veículo.
+- página “Código fonético” com o alfabeto fonético e o Código Q em quadros independentes, cada um com geração própria de PDF;
+- formulário público de sugestões com nome, categoria, descrição e registro automático de data e hora; a leitura fica restrita à área administrativa;
+- cadastro local de operadores e administradores, com senha armazenada como hash SHA-256 no protótipo;
+- configuração da NVIDIA NIM no painel administrativo, com modelo e endpoint editáveis e filtro temático do Cosmo para logística, transporte e rastreamento;
+- ícones específicos para Mapa de risco, Novidades, Código fonético, Sugestões, manuais, desbloqueio e Cosmo;
+- botão Voltar nas páginas públicas e na área administrativa.
 
 ## Pré-visualização local
 

@@ -11,6 +11,9 @@ OCR_TEXT = json.loads(OCR_PATH.read_text(encoding="utf-8")) if OCR_PATH.exists()
 OCR_TARGETS = []
 
 MANUALS = [
+    {"id": "software-omnilink", "title": "Treinamento da Tecnologia Omnilink", "technology": "omnilink", "category": "technology"},
+    {"id": "software-onixsat", "title": "Treinamento da Tecnologia Onixsat", "technology": "onixsat", "category": "technology"},
+    {"id": "software-positron", "title": "Treinamento da Tecnologia Positron", "technology": "positron", "category": "technology"},
     {"id": "software-sascar", "title": "Manual do Software Sascar", "technology": "sascar", "category": "technology"},
     {"id": "software-sighra", "title": "Manual do Software Sighra", "technology": "sighra", "category": "technology"},
     {"id": "teclado-autotrac", "title": "Manual do Teclado Autotrac", "technology": "autotrac", "category": "keyboard"},
