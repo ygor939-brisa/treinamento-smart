@@ -1,0 +1,24 @@
+{
+  "name": "treinamento-smart",
+  "version": "1.0.0",
+  "description": "Portal estático de apoio à operação Smart Risk. A primeira versão inclui:",
+  "main": "admin.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ygor939-brisa/treinamento-smart.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "bugs": {
+    "url": "https://github.com/ygor939-brisa/treinamento-smart/issues"
+  },
+  "homepage": "https://github.com/ygor939-brisa/treinamento-smart#readme",
+  "devDependencies": {
+    "supabase": "^3.6.0"
+  }
+}

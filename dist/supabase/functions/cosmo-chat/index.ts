@@ -1,0 +1,62 @@
+import { createClient } from "npm:@supabase/supabase-js@2";
+
+const cors = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+};
+
+const forbidden = /(?:escreva|crie|gere|fa[cç]a|monte|desenvolva|programe).{0,40}(?:c[oó]digo|script|programa|site|aplicativo|app|javascript|python|sql|html|css)|(?:c[oó]digo|script|programa).{0,40}(?:javascript|python|sql|html|css)/i;
+const unsafe = /(roubar|furtar|desviar|interceptar|sumir com|vender).{0,45}(carga|ve[ií]culo|rastreador|caminh[aã]o)|(?:burlar|desativar|enganar).{0,40}(rastreador|monitoramento|central|sensor)/i;
+
+const getPublishableKey = () => {
+  const legacy = Deno.env.get("SUPABASE_ANON_KEY");
+  if (legacy) return legacy;
+  const keys = JSON.parse(Deno.env.get("SUPABASE_PUBLISHABLE_KEYS") || "{}");
+  return keys.default;
+};
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
+  try {
+    const auth = req.headers.get("Authorization") || "";
+    if (!auth.startsWith("Bearer ")) return Response.json({ error: "Autenticação obrigatória." }, { status: 401, headers: cors });
+    const supabase = createClient(Deno.env.get("SUPABASE_URL")!, getPublishableKey(), { global: { headers: { Authorization: auth } } });
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) return Response.json({ error: "Sessão inválida." }, { status: 401, headers: cors });
+
+    const { question, conversation = [] } = await req.json();
+    const text = String(question || "").trim().slice(0, 600);
+    if (!text) return Response.json({ error: "Pergunta vazia." }, { status: 400, headers: cors });
+    if (unsafe.test(text)) return Response.json({ answer: "Não posso orientar ações que facilitem roubo, fraude ou evasão do rastreamento. Acione a liderança e siga o protocolo de segurança." }, { headers: cors });
+    if (forbidden.test(text)) return Response.json({ answer: "Posso explicar conceitos e ajudar com dúvidas, mas não elaboro códigos, scripts, sites ou programas." }, { headers: cors });
+
+    const { data: knowledge } = await supabase.from("knowledge_entries").select("title,answer,keywords").limit(30);
+    const context = (knowledge || []).map((item) => `${item.title} [${(item.keywords || []).join(", ")}]: ${item.answer}`).join("\n").slice(0, 14000);
+    const apiKey = Deno.env.get("NVIDIA_API_KEY");
+    if (!apiKey) throw new Error("NVIDIA_API_KEY não configurada");
+    const model = Deno.env.get("NVIDIA_MODEL") || "nvidia/nemotron-3.5-super-vl-120b-a12b";
+    const endpoint = Deno.env.get("NVIDIA_ENDPOINT") || "https://integrate.api.nvidia.com/v1/chat/completions";
+    const history = Array.isArray(conversation) ? conversation.slice(-8).map((m) => ({ role: m.role === "assistant" ? "assistant" : "user", content: String(m.text || m.content || "").slice(0, 1200) })) : [];
+    const response = await fetch(endpoint, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
+      body: JSON.stringify({ model, temperature: 0.2, max_tokens: 650, messages: [
+        { role: "system", content: `Você é o Cosmo, assistente da Smart Risk. Responda em português, de forma clara, útil e objetiva. Você pode responder perguntas gerais e pesquisar pelo seu próprio conhecimento, dando prioridade ao contexto cadastrado quando a dúvida for operacional. Não escreva códigos de programação, scripts, sites ou programas e nunca ensine a burlar segurança, rastreamento ou bloqueios. Só encaminhe o operador à liderança ou ao manual quando a pergunta envolver um procedimento interno crítico que realmente não esteja no contexto; não faça esse encaminhamento para conceitos, siglas ou conhecimentos gerais. Conhecimento operacional básico do Código Q: QAP = na escuta; QAR = desligar ou abandonar escuta; QRA = nome; QRQ = transmitir mais devagar; QRS = transmitir mais depressa; QRU = novidade ou problema; QRV = estar às ordens; QRX = aguardar; QSL = entendido; QSM = repetir; QSV ou VTR = viatura; QTA = cancelar última informação; QTH = local ou endereço; QTO = sanitário; QTR = horário exato; QTU = horário; QTY = a caminho; NIHIL ou NIL = nada; TKS = obrigado. Contexto cadastrado:\n${context}` },
+        ...history,
+        { role: "user", content: text },
+      ] }),
+    });
+    if (!response.ok) {
+      const details = (await response.text()).slice(0, 1000);
+      console.error(`NVIDIA respondeu ${response.status}: ${details}`);
+      throw new Error(`NVIDIA respondeu ${response.status}`);
+    }
+    const payload = await response.json();
+    const answer = payload.choices?.[0]?.message?.content?.trim();
+    if (!answer) throw new Error("Resposta vazia da NVIDIA");
+    return Response.json({ answer }, { headers: { ...cors, "Content-Type": "application/json" } });
+  } catch (error) {
+    console.error(error);
+    return Response.json({ error: "O Cosmo está temporariamente indisponível." }, { status: 500, headers: cors });
+  }
+});

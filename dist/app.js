@@ -285,6 +285,7 @@ const builtInKnowledge = [
   { keys: ["transportadora","embarcador","destinatário","destinatario"], answer: "O <b>embarcador</b> é quem contrata ou origina o transporte da carga; a <b>transportadora</b> executa o deslocamento; e o <b>destinatário</b> recebe a mercadoria no destino.", source: "Conhecimento básico de logística" },
   { keys: ["janela","lead time","prazo"], answer: "Janela é o período permitido para coleta ou entrega. Lead time é o tempo total entre o início e a conclusão de um processo logístico, incluindo espera, transporte e conferências.", source: "Conhecimento básico de logística" },
   { keys: ["lacre","lacres"], answer: "O lacre ajuda a preservar e comprovar a integridade do compartimento de carga. Seu número e condição devem ser conferidos e registrados conforme o procedimento da operação.", source: "Conhecimento básico de logística" },
+  { keys: ["tks", "código q", "codigo q"], answer: "No Código Q, <b>TKS</b> significa <b>obrigado</b>.", source: "Cosmo" },
 ];
 
 const pages = [...document.querySelectorAll("[data-page]")];
@@ -324,9 +325,11 @@ if (publicAdminLoggedIn) {
     const label = link.querySelector("span");
     if (label) label.textContent = "Sair da Área ADM";
     link.setAttribute("href", "#inicio");
-    link.addEventListener("click", (event) => {
+    link.addEventListener("click", async (event) => {
       event.preventDefault();
+      if (window.SmartBackend?.configured) await window.SmartBackend.signOut().catch(console.error);
       localStorage.removeItem("smartAdminAuthenticatedV4");
+      localStorage.removeItem("smartCurrentUserV1");
       window.location.href = "index.html#inicio";
       window.location.reload();
     });
@@ -666,7 +669,7 @@ document.querySelectorAll("[data-print-reference]").forEach((button) => button.a
 window.addEventListener("afterprint", () => { delete document.body.dataset.printReference; });
 
 const suggestionForm = document.getElementById("suggestionForm");
-suggestionForm?.addEventListener("submit", (event) => {
+suggestionForm?.addEventListener("submit", async (event) => {
   event.preventDefault();
   const suggestion = {
     id: crypto.randomUUID(),
@@ -675,9 +678,18 @@ suggestionForm?.addEventListener("submit", (event) => {
     description: document.getElementById("suggestionDescription").value.trim(),
     createdAt: new Date().toISOString(),
   };
-  const items = JSON.parse(localStorage.getItem("smartSuggestionsV1") || "[]");
-  items.unshift(suggestion);
-  localStorage.setItem("smartSuggestionsV1", JSON.stringify(items));
+  try {
+    if (window.SmartBackend?.configured) await window.SmartBackend.submitSuggestion(suggestion);
+    else {
+      const items = JSON.parse(localStorage.getItem("smartSuggestionsV1") || "[]");
+      items.unshift(suggestion);
+      localStorage.setItem("smartSuggestionsV1", JSON.stringify(items));
+    }
+  } catch (error) {
+    console.error(error);
+    document.getElementById("suggestionStatus").textContent = "Não foi possível enviar agora. Verifique a conexão e tente novamente.";
+    return;
+  }
   suggestionForm.reset();
   const status = document.getElementById("suggestionStatus");
   status.textContent = `Sugestão enviada em ${new Date(suggestion.createdAt).toLocaleString("pt-BR")}. Obrigado pela participação.`;
@@ -1177,29 +1189,13 @@ function findAnswer(question) {
   const ranked = choices.map((item) => ({ item, score: item.keys.reduce((total, key) => total + (normalized.includes(key.toLocaleLowerCase("pt-BR")) ? 1 : 0), 0) })).sort((a,b) => b.score - a.score);
   return ranked[0]?.score ? { ...ranked[0].item, matched: true } : { answer: "Ainda não encontrei essa orientação na base. Tente citar o equipamento e a função desejada ou peça ao administrador para cadastrar o procedimento.", source: "Base de treinamento", matched: false };
 }
-const COSMO_ALLOWED_TOPIC = /(log[ií]stic|caminh|carreta|carga|motorista|condutor|transport|rota|entrega|coleta|rastrea|monitor|teclado|sensor|atuador|ve[ií]culo|placa|sinal|bloque|desbloque|tecnologia|sighra|ravex|onix|omnilink|sascar|positron|autotrac|manual|procedimento|ocorr[eê]ncia|risco|mapa|c[oó]digo q|fon[eé]tico)/i;
-const COSMO_FORBIDDEN_TOPIC = /(escreva|crie|gere|fa[cç]a).{0,25}(c[oó]digo|script|programa|site|app)|javascript|python|sql|html|css|receita|pol[ií]tica partid[aá]ria|investimento|diagn[oó]stico m[eé]dico/i;
+const COSMO_FORBIDDEN_TOPIC = /(?:escreva|crie|gere|fa[cç]a|monte|desenvolva|programe).{0,40}(?:c[oó]digo|script|programa|site|aplicativo|app|javascript|python|sql|html|css)|(?:c[oó]digo|script|programa).{0,40}(?:javascript|python|sql|html|css)/i;
 function isAllowedCosmoQuestion(question) {
-  const custom = JSON.parse(localStorage.getItem("smartKnowledge") || "[]");
-  const customMatch = custom.some((item) => (item.keywords || []).some((key) => normalizeSearchText(question).includes(normalizeSearchText(key))));
-  return !COSMO_FORBIDDEN_TOPIC.test(question) && (COSMO_ALLOWED_TOPIC.test(question) || customMatch);
+  return !COSMO_FORBIDDEN_TOPIC.test(question);
 }
 async function askNvidiaCosmo(question) {
-  const config = JSON.parse(localStorage.getItem("smartNvidiaConfigV1") || "{}");
-  if (!config.enabled || !config.apiKey || !config.model) return null;
-  const custom = JSON.parse(localStorage.getItem("smartKnowledge") || "[]");
-  const context = [...builtInKnowledge.slice(0, 18), ...custom.slice(0, 18)].map((item) => `${(item.keys || item.keywords || []).join(", ")}: ${plainMessageText(item.answer || "")}`).join("\n").slice(0, 12000);
-  const response = await fetch(config.endpoint || "https://integrate.api.nvidia.com/v1/chat/completions", {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${config.apiKey}` },
-    body: JSON.stringify({ model: config.model, temperature: 0.2, max_tokens: 650, messages: [
-      { role: "system", content: `Você é o Cosmo, assistente operacional da Smart Risk. Responda somente sobre logística, transporte rodoviário, rastreamento, tecnologias e procedimentos presentes no contexto. Recuse programação, criação de códigos, assuntos pessoais e qualquer tema fora desse escopo. Nunca ensine a burlar rastreamento, segurança, bloqueios ou monitoramento. Seja claro, curto e operacional. Contexto:\n${context}` },
-      { role: "user", content: question }
-    ] })
-  });
-  if (!response.ok) throw new Error(`NVIDIA API ${response.status}`);
-  const data = await response.json();
-  return data.choices?.[0]?.message?.content?.trim() || null;
+  if (!window.SmartBackend?.configured) return null;
+  return window.SmartBackend.askCosmo(question, currentCosmoConversation.slice(-8));
 }
 document.getElementById("chatForm").addEventListener("submit", async (event) => {
   event.preventDefault();
@@ -1210,19 +1206,19 @@ document.getElementById("chatForm").addEventListener("submit", async (event) => 
   input.value = "";
   const result = findAnswer(question);
   if (result.blocked || result.matched) { window.setTimeout(() => appendMessage(result.answer,"bot",result.source), 250); return; }
-  if (!isAllowedCosmoQuestion(question)) { appendMessage("Posso ajudar somente com logística, transporte, rastreamento, tecnologias, manuais e procedimentos operacionais cadastrados. Não elaboro códigos nem respondo assuntos fora desse escopo.", "bot", "Limites do Cosmo"); return; }
+  if (!isAllowedCosmoQuestion(question)) { appendMessage("Posso explicar conceitos e ajudar com dúvidas, mas não elaboro códigos, scripts, sites ou programas.", "bot", "Cosmo"); return; }
   try {
     const answer = await askNvidiaCosmo(question);
-    appendMessage(answer || result.answer, "bot", answer ? "Cosmo · NVIDIA NIM" : result.source);
+    appendMessage(answer || result.answer, "bot", answer ? "Cosmo" : result.source);
   } catch (error) {
     console.error(error);
-    appendMessage("A integração NVIDIA não respondeu agora. Consulte a base local ou peça ao administrador para revisar a configuração da API.", "bot", "Integração NVIDIA indisponível");
+    appendMessage("No momento não consigo responder a pergunta. Tente novamente mais tarde.", "bot", "Cosmo");
   }
 });
 document.getElementById("chatInput").addEventListener("keydown", (event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); document.getElementById("chatForm").requestSubmit(); } });
 document.querySelectorAll(".suggestions button").forEach((button) => button.addEventListener("click", () => { document.getElementById("chatInput").value = button.textContent; document.getElementById("chatForm").requestSubmit(); }));
 document.getElementById("clearChat")?.remove();
-document.getElementById("saveChatContext").addEventListener("click", () => {
+document.getElementById("saveChatContext").addEventListener("click", async () => {
   const userMessages = currentCosmoConversation.filter((message) => message.role === "user");
   const assistantMessages = currentCosmoConversation.filter((message) => message.role === "assistant");
   if (!userMessages.length || !assistantMessages.length) { showToast("Converse com o Cosmo antes de salvar o contexto."); return; }
@@ -1236,6 +1232,15 @@ document.getElementById("saveChatContext").addEventListener("click", () => {
   const keywords = lastQuestion.toLocaleLowerCase("pt-BR").split(/[^a-záàâãéêíóôõúç0-9]+/i).filter((word) => word.length > 3).slice(0, 14);
   knowledge.unshift({ id: conversation.id, title: `Conversa salva: ${lastQuestion.slice(0, 55)}`, category: "Conversa do operador", question: lastQuestion, answer: lastAnswer, keywords });
   localStorage.setItem("smartKnowledge", JSON.stringify(knowledge));
+  if (window.SmartBackend?.configured) {
+    try {
+      await window.SmartBackend.saveKnowledge({ title: `Conversa salva: ${lastQuestion.slice(0, 55)}`, category: "Conversa do operador", question: lastQuestion, answer: lastAnswer, keywords });
+    } catch (error) {
+      console.error("Falha ao sincronizar contexto com o Supabase", error);
+      showToast("Conversa salva localmente, mas não foi sincronizada com o Supabase.");
+      return;
+    }
+  }
   showToast("Conversa salva e adicionada ao contexto do Cosmo.");
 });
 
@@ -1278,7 +1283,7 @@ document.getElementById("floatingCosmoForm")?.addEventListener("submit", async (
   if (local.blocked || local.matched) { appendQuickCosmoMessage(plainMessageText(local.answer), "bot"); return; }
   if (!isAllowedCosmoQuestion(question)) { appendQuickCosmoMessage("Posso ajudar somente com logística, rastreamento, transportes, manuais e procedimentos operacionais.", "bot"); return; }
   try { appendQuickCosmoMessage((await askNvidiaCosmo(question)) || local.answer, "bot"); }
-  catch { appendQuickCosmoMessage("A integração está indisponível agora. Tente novamente ou consulte os manuais.", "bot"); }
+  catch { appendQuickCosmoMessage("No momento não consigo responder a pergunta. Tente novamente mais tarde.", "bot"); }
 });
 
 const QUICK_NOTES_KEY = "smartQuickNotesV1";

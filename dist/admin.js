@@ -4,7 +4,6 @@ const ADMIN_SESSION_KEY = "smartAdminAuthenticatedV4";
 const USERS_KEY = "smartUsersV1";
 const CURRENT_USER_KEY = "smartCurrentUserV1";
 const SUGGESTIONS_KEY = "smartSuggestionsV1";
-const NVIDIA_CONFIG_KEY = "smartNvidiaConfigV1";
 const escapeAdminHtml = (value = "") => String(value).replace(/[&<>'"]/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "'": "&#39;", '"': "&quot;" }[character]));
 const DEFAULT_COSMO_KNOWLEDGE = [
   { keywords: ["caminhão", "caminhao", "truck", "tipos de caminhão", "tipos de caminhao"], answer: "Caminhão é um veículo rodoviário projetado para transportar cargas. Entre as configurações mais comuns estão VUC/3⁄4, toco, truck ou trucado e cavalo mecânico com semirreboque. A carroceria pode ser baú, sider, graneleira, tanque, frigorífica, cegonha, prancha ou outro modelo adequado à carga." },
@@ -27,6 +26,32 @@ if (loginForm) {
     event.preventDefault();
     const email = document.getElementById("adminAccessEmail").value.trim().toLowerCase();
     const password = document.getElementById("adminAccessPassword").value;
+    if (window.SmartBackend?.configured) {
+      try {
+        const { profile } = await window.SmartBackend.signIn(email, password);
+        const currentUser = { name: profile.name, email: profile.email, role: profile.role };
+        localStorage.setItem(CURRENT_USER_KEY, JSON.stringify(currentUser));
+        document.getElementById("loginError").hidden = true;
+        if (profile.role === "admin") {
+          localStorage.setItem(ADMIN_SESSION_KEY, "true");
+          window.location.href = "admin.html#settings";
+        } else {
+          localStorage.removeItem(ADMIN_SESSION_KEY);
+          localStorage.setItem("smartCoordinatorAuthenticatedV1", "true");
+          window.location.href = "index.html#painel";
+        }
+      } catch (error) {
+        console.error(error);
+        const loginError = document.getElementById("loginError");
+        const message = String(error?.message || "").toLocaleLowerCase("pt-BR");
+        if (message.includes("invalid login credentials")) loginError.textContent = "E-mail ou senha inválidos no Supabase.";
+        else if (message.includes("email not confirmed")) loginError.textContent = "O e-mail ainda não foi confirmado no Supabase.";
+        else if (message.includes("profiles") || message.includes("multiple") || message.includes("row")) loginError.textContent = "O login funcionou, mas o perfil do usuário não foi encontrado. Verifique a tabela profiles.";
+        else loginError.textContent = `Falha no Supabase: ${error?.message || "erro desconhecido"}`;
+        loginError.hidden = false;
+      }
+      return;
+    }
     const passwordHash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(password)).then((buffer) => [...new Uint8Array(buffer)].map((byte) => byte.toString(16).padStart(2, "0")).join(""));
     const storedUser = JSON.parse(localStorage.getItem(USERS_KEY) || "[]").find((user) => user.email === email && user.passwordHash === passwordHash);
     const builtInAdmin = email === ADMIN_LOGIN && password === ADMIN_PASSWORD;
@@ -65,8 +90,10 @@ if (document.body.hasAttribute("data-admin-page")) {
     toastTimer = setTimeout(() => toast.classList.remove("show"), 2800);
   };
 
-  document.getElementById("adminPageLogout").addEventListener("click", () => {
+  document.getElementById("adminPageLogout").addEventListener("click", async () => {
+    if (window.SmartBackend?.configured) await window.SmartBackend.signOut().catch(console.error);
     localStorage.removeItem(ADMIN_SESSION_KEY);
+    localStorage.removeItem(CURRENT_USER_KEY);
     window.location.href = "admin-login.html";
   });
   document.getElementById("adminBackButton")?.addEventListener("click", () => {
@@ -193,7 +220,7 @@ if (document.body.hasAttribute("data-admin-page")) {
     adminConversation.push({ role: role === "bot" ? "assistant" : "user", text: String(text) });
     target.scrollTop = target.scrollHeight;
   };
-  document.getElementById("adminChatForm").addEventListener("submit", (event) => {
+  document.getElementById("adminChatForm").addEventListener("submit", async (event) => {
     event.preventDefault();
     const input = document.getElementById("adminChatInput");
     const question = input.value.trim();
@@ -205,7 +232,21 @@ if (document.body.hasAttribute("data-admin-page")) {
     const normalized = normalizeCosmoText(question);
     const ranked = choices.map((item) => ({ item, score: (item.keywords || []).reduce((total, key) => total + (normalized.includes(normalizeCosmoText(key)) ? 1 : 0), 0) })).sort((a, b) => b.score - a.score);
     const match = ranked[0]?.score ? ranked[0].item : null;
-    setTimeout(() => appendAdminChat(match?.answer || "Ainda não encontrei essa informação na base. Tente usar outras palavras ou salve uma conversa com a orientação correta.", "bot"), 250);
+    if (match) {
+      setTimeout(() => appendAdminChat(match.answer, "bot"), 250);
+      return;
+    }
+    if (window.SmartBackend?.configured) {
+      try {
+        const answer = await window.SmartBackend.askCosmo(question, adminConversation.slice(-8));
+        appendAdminChat(answer || "Não encontrei uma orientação segura para essa pergunta.", "bot");
+      } catch (error) {
+        console.error(error);
+        appendAdminChat("No momento não consigo responder a pergunta. Tente novamente mais tarde.", "bot");
+      }
+      return;
+    }
+    setTimeout(() => appendAdminChat("Ainda não encontrei essa informação na base. Tente usar outras palavras ou salve uma conversa com a orientação correta.", "bot"), 250);
   });
   document.getElementById("adminChatInput").addEventListener("keydown", (event) => {
     if (event.key === "Enter" && !event.shiftKey) {
@@ -217,7 +258,7 @@ if (document.body.hasAttribute("data-admin-page")) {
     adminConversation = [];
     document.getElementById("adminChatMessages").innerHTML = '<div class="admin-chat-message bot"><img src="assets/analista-smart-robot.png" alt="" /><p>Nova conversa iniciada. Como posso ajudar?</p></div>';
   });
-  document.getElementById("saveAdminChat").addEventListener("click", () => {
+  document.getElementById("saveAdminChat").addEventListener("click", async () => {
     const question = [...adminConversation].reverse().find((message) => message.role === "user")?.text;
     const answer = [...adminConversation].reverse().find((message) => message.role === "assistant")?.text;
     if (!question || !answer) { showAdminToast("Converse com o Cosmo antes de salvar."); return; }
@@ -229,23 +270,57 @@ if (document.body.hasAttribute("data-admin-page")) {
     const keywords = question.toLocaleLowerCase("pt-BR").split(/[^a-záàâãéêíóôõúç0-9]+/i).filter((word) => word.length > 3).slice(0, 14);
     knowledge.unshift({ id, title: `Conversa salva: ${question.slice(0, 55)}`, category: "Conversa do administrador", question, answer, keywords });
     localStorage.setItem("smartKnowledge", JSON.stringify(knowledge));
+    if (window.SmartBackend?.configured) {
+      try {
+        await window.SmartBackend.saveKnowledge({ title: `Conversa salva: ${question.slice(0, 55)}`, category: "Conversa do administrador", question, answer, keywords });
+      } catch (error) {
+        console.error(error);
+        showAdminToast("Conversa salva localmente, mas não foi sincronizada.");
+        return;
+      }
+    }
     renderCosmoContexts();
     showAdminToast("Conversa salva no contexto do Cosmo.");
   });
 
-  const renderAdminUsers = () => {
-    const users = JSON.parse(localStorage.getItem(USERS_KEY) || "[]");
+  const renderAdminUsers = async () => {
+    const users = window.SmartBackend?.configured
+      ? await window.SmartBackend.listUsers()
+      : JSON.parse(localStorage.getItem(USERS_KEY) || "[]");
     const target = document.getElementById("adminUsersList");
     target.innerHTML = users.length ? users.map((user) => `<article><span><b>${escapeAdminHtml(user.name)}</b><small>${escapeAdminHtml(user.email)} · ${user.role === "admin" ? "Administrador" : "Coordenador"}</small></span><button type="button" data-delete-user="${user.id}">Excluir</button></article>`).join("") : `<article><span><b>Nenhum usuário adicional</b><small>Cadastre coordenadores ou outros administradores pelo formulário.</small></span></article>`;
-    target.querySelectorAll("[data-delete-user]").forEach((button) => button.addEventListener("click", () => {
-      localStorage.setItem(USERS_KEY, JSON.stringify(users.filter((user) => user.id !== button.dataset.deleteUser)));
-      renderAdminUsers();
-      showAdminToast("Usuário removido.");
+    target.querySelectorAll("[data-delete-user]").forEach((button) => button.addEventListener("click", async () => {
+      try {
+        if (window.SmartBackend?.configured) await window.SmartBackend.deleteUser(button.dataset.deleteUser);
+        else localStorage.setItem(USERS_KEY, JSON.stringify(users.filter((user) => user.id !== button.dataset.deleteUser)));
+        await renderAdminUsers();
+        showAdminToast("Usuário removido.");
+      } catch (error) {
+        console.error(error);
+        showAdminToast("Não foi possível remover o usuário.");
+      }
     }));
   };
   document.getElementById("adminUserForm")?.addEventListener("submit", async (event) => {
     event.preventDefault();
     const email = document.getElementById("adminUserEmail").value.trim().toLowerCase();
+    if (window.SmartBackend?.configured) {
+      try {
+        await window.SmartBackend.createUser({
+          name: document.getElementById("adminUserName").value.trim(),
+          email,
+          password: document.getElementById("adminUserPassword").value,
+          role: document.getElementById("adminUserRole").value,
+        });
+        event.target.reset();
+        await renderAdminUsers();
+        showAdminToast("Usuário criado com sucesso.");
+      } catch (error) {
+        console.error(error);
+        showAdminToast(error?.message || "Não foi possível criar o usuário.");
+      }
+      return;
+    }
     const users = JSON.parse(localStorage.getItem(USERS_KEY) || "[]");
     if (email === ADMIN_LOGIN || users.some((user) => user.email === email)) { showAdminToast("Já existe um usuário com este e-mail."); return; }
     const password = document.getElementById("adminUserPassword").value;
@@ -257,42 +332,30 @@ if (document.body.hasAttribute("data-admin-page")) {
     showAdminToast("Usuário criado com sucesso.");
   });
 
-  const renderAdminSuggestions = () => {
-    const suggestions = JSON.parse(localStorage.getItem(SUGGESTIONS_KEY) || "[]").sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+  const renderAdminSuggestions = async () => {
+    const suggestions = window.SmartBackend?.configured
+      ? await window.SmartBackend.listSuggestions()
+      : JSON.parse(localStorage.getItem(SUGGESTIONS_KEY) || "[]").sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
     const target = document.getElementById("adminSuggestionsList");
-    target.innerHTML = suggestions.length ? suggestions.map((item) => `<article class="suggestion-admin-item"><span><em>${escapeAdminHtml(item.type)}</em><b>${escapeAdminHtml(item.name)}</b><small>${new Date(item.createdAt).toLocaleString("pt-BR")}</small><p>${escapeAdminHtml(item.description)}</p></span><button type="button" data-delete-suggestion="${item.id}">Excluir</button></article>`).join("") : `<article><span><b>Nenhuma sugestão recebida</b><small>As mensagens enviadas pelos operadores aparecerão somente aqui.</small></span></article>`;
-    target.querySelectorAll("[data-delete-suggestion]").forEach((button) => button.addEventListener("click", () => {
-      localStorage.setItem(SUGGESTIONS_KEY, JSON.stringify(suggestions.filter((item) => item.id !== button.dataset.deleteSuggestion)));
-      renderAdminSuggestions();
-      showAdminToast("Sugestão removida.");
+    target.innerHTML = suggestions.length ? suggestions.map((item) => `<article class="suggestion-admin-item"><span><em>${escapeAdminHtml(item.type)}</em><b>${escapeAdminHtml(item.name)}</b><small>${new Date(item.created_at || item.createdAt).toLocaleString("pt-BR")}</small><p>${escapeAdminHtml(item.description)}</p></span><button type="button" data-delete-suggestion="${item.id}">Excluir</button></article>`).join("") : `<article><span><b>Nenhuma sugestão recebida</b><small>As mensagens enviadas pelos operadores aparecerão somente aqui.</small></span></article>`;
+    target.querySelectorAll("[data-delete-suggestion]").forEach((button) => button.addEventListener("click", async () => {
+      try {
+        if (window.SmartBackend?.configured) await window.SmartBackend.deleteSuggestion(button.dataset.deleteSuggestion);
+        else localStorage.setItem(SUGGESTIONS_KEY, JSON.stringify(suggestions.filter((item) => item.id !== button.dataset.deleteSuggestion)));
+        await renderAdminSuggestions();
+        showAdminToast("Sugestão removida.");
+      } catch (error) {
+        console.error(error);
+        showAdminToast("Não foi possível remover a sugestão.");
+      }
     }));
   };
-
-  const loadNvidiaConfig = () => {
-    const config = JSON.parse(localStorage.getItem(NVIDIA_CONFIG_KEY) || "{}");
-    document.getElementById("nvidiaEndpoint").value = config.endpoint || "https://integrate.api.nvidia.com/v1/chat/completions";
-    document.getElementById("nvidiaModel").value = config.model || "meta/llama-3.1-8b-instruct";
-    document.getElementById("nvidiaApiKey").value = "";
-    document.getElementById("nvidiaApiKey").placeholder = config.apiKey ? "Chave já salva · digite para substituir" : "nvapi-...";
-    document.getElementById("nvidiaEnabled").checked = Boolean(config.enabled);
-  };
-  document.getElementById("nvidiaConfigForm")?.addEventListener("submit", (event) => {
-    event.preventDefault();
-    const previous = JSON.parse(localStorage.getItem(NVIDIA_CONFIG_KEY) || "{}");
-    const typedKey = document.getElementById("nvidiaApiKey").value.trim();
-    const config = { endpoint: document.getElementById("nvidiaEndpoint").value.trim(), model: document.getElementById("nvidiaModel").value.trim(), apiKey: typedKey || previous.apiKey || "", enabled: document.getElementById("nvidiaEnabled").checked };
-    if (config.enabled && !config.apiKey) { showAdminToast("Informe a chave da NVIDIA antes de ativar."); return; }
-    localStorage.setItem(NVIDIA_CONFIG_KEY, JSON.stringify(config));
-    loadNvidiaConfig();
-    showAdminToast("Configuração da NVIDIA salva neste navegador.");
-  });
 
   renderAdminFiles();
   renderCosmoContexts();
   renderAdminMedia("risk-map", "riskMapAdminList").catch(() => showAdminToast("Não foi possível carregar os mapas."));
   renderAdminMedia("news", "newsAdminList").catch(() => showAdminToast("Não foi possível carregar as novidades."));
   renderAdminManuals().catch(() => showAdminToast("Não foi possível carregar os manuais neste navegador."));
-  renderAdminUsers();
-  renderAdminSuggestions();
-  loadNvidiaConfig();
+  renderAdminUsers().catch(() => showAdminToast("Não foi possível carregar os usuários."));
+  renderAdminSuggestions().catch(() => showAdminToast("Não foi possível carregar as sugestões."));
 }

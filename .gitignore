@@ -4,4 +4,11 @@ robot-preview.png
 preview-smart-risk.png
 tmp/
 pdf-preview/
+.icon-work/
+supabase/functions/.env
+.env
+.env.*
+!*.example
+node_modules/
+supabase/.temp/
 
