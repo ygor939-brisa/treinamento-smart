@@ -1184,6 +1184,12 @@ function isAllowedCosmoQuestion(question) {
 }
 async function askNvidiaCosmo(question) {
   if (!window.SmartBackend?.configured) return null;
+  const signedIn = await window.SmartBackend.currentUser();
+  if (!signedIn) {
+    const error = new Error("COSMO_LOGIN_REQUIRED");
+    error.code = "COSMO_LOGIN_REQUIRED";
+    throw error;
+  }
   return window.SmartBackend.askCosmo(question, currentCosmoConversation.slice(-8));
 }
 document.getElementById("chatForm").addEventListener("submit", async (event) => {
@@ -1201,6 +1207,11 @@ document.getElementById("chatForm").addEventListener("submit", async (event) => 
     appendMessage(answer || result.answer, "bot", answer ? "Cosmo" : result.source);
   } catch (error) {
     console.error(error);
+    if (error?.code === "COSMO_LOGIN_REQUIRED" || error?.message === "COSMO_LOGIN_REQUIRED") {
+      appendMessage("Sua sessão expirou. Entre novamente para continuar usando o Cosmo.", "bot", "Cosmo");
+      window.setTimeout(() => { location.href = "admin-login.html"; }, 900);
+      return;
+    }
     appendMessage("No momento não consigo responder a pergunta. Tente novamente mais tarde.", "bot", "Cosmo");
   }
 });
@@ -1272,7 +1283,14 @@ document.getElementById("floatingCosmoForm")?.addEventListener("submit", async (
   if (local.blocked || local.matched) { appendQuickCosmoMessage(plainMessageText(local.answer), "bot"); return; }
   if (!isAllowedCosmoQuestion(question)) { appendQuickCosmoMessage("Posso explicar conceitos e ajudar com dúvidas, mas não elaboro códigos, scripts, sites ou programas.", "bot"); return; }
   try { appendQuickCosmoMessage((await askNvidiaCosmo(question)) || local.answer, "bot"); }
-  catch { appendQuickCosmoMessage("No momento não consigo responder a pergunta. Tente novamente mais tarde.", "bot"); }
+  catch (error) {
+    if (error?.code === "COSMO_LOGIN_REQUIRED" || error?.message === "COSMO_LOGIN_REQUIRED") {
+      appendQuickCosmoMessage("Sua sessão expirou. Entre novamente para continuar usando o Cosmo.", "bot");
+      window.setTimeout(() => { location.href = "admin-login.html"; }, 900);
+      return;
+    }
+    appendQuickCosmoMessage("No momento não consigo responder a pergunta. Tente novamente mais tarde.", "bot");
+  }
 });
 
 const QUICK_NOTES_KEY = "smartQuickNotesV1";
