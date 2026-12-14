@@ -274,18 +274,7 @@ const builtInKnowledge = [
   { keys: ["placa","pesquisar","pesquisa"], answer: "No grid de monitoramento, filtre pela placa disponível na sua hierarquia. O menu de contexto da placa reúne telas filtradas e ações rápidas.", source: "Manual do Sistema de Gestão de Riscos" },
   { keys: ["texto livre","mensagem"], answer: "Abra <b>Mensagens</b>, escolha texto livre, digite e revise antes de confirmar. No OnixSmart, pressione 1 na tela principal e use ALT para alternar caracteres.", source: "Smart TAB + OnixSmart" },
   { keys: ["desbloqueio","sem sinal","contrassenha","senha"], answer: "Confirme placa, tecnologia, falta de sinal e autorização. Abra a função de segurança no equipamento e mantenha a tela. Gere a resposta somente na plataforma autorizada.", source: "Treinamento Central Atualizado" },
-  { keys: ["logística","logistica"], answer: "Logística é o planejamento e o controle do fluxo de mercadorias, informações e recursos desde a origem até o destino. Ela envolve coleta, armazenagem, transporte, rastreamento e entrega.", source: "Conhecimento básico de logística" },
-  { keys: ["caminhão","caminhao","truck","tipos de caminhão","tipos de caminhao"], answer: "Caminhão é um veículo rodoviário projetado para transportar cargas. Entre as configurações mais comuns estão <b>VUC/3⁄4</b>, <b>toco</b>, <b>truck ou trucado</b> e <b>cavalo mecânico com semirreboque</b>. A carroceria pode ser baú, sider, graneleira, tanque, frigorífica, cegonha, prancha ou outro modelo adequado à carga.", source: "Conhecimento básico de transporte rodoviário" },
-  { keys: ["carreta","semirreboque","semi reboque"], answer: "Carreta é o conjunto usado no transporte de cargas formado, em geral, por um cavalo mecânico e um semirreboque. O semirreboque não possui tração própria e depende do cavalo mecânico.", source: "Conhecimento básico de transporte rodoviário" },
-  { keys: ["cavalo mecânico","cavalo mecanico"], answer: "Cavalo mecânico é a parte motorizada do conjunto rodoviário. Ele possui cabine e motor e é responsável por tracionar a carreta ou o semirreboque.", source: "Conhecimento básico de transporte rodoviário" },
-  { keys: ["rota","itinerário","itinerario","eta"], answer: "Rota é o caminho planejado entre a origem e o destino. Ela considera paradas, restrições, horários, riscos e o tempo estimado de chegada, também chamado de ETA.", source: "Conhecimento básico de logística" },
-  { keys: ["carga","embarque","coleta","descarga","entrega"], answer: "Carga é o conjunto de mercadorias transportadas. O fluxo normalmente passa por coleta, conferência, embarque, transporte, monitoramento, descarga e confirmação da entrega.", source: "Conhecimento básico de logística" },
-  { keys: ["manutenção","manutencao","pneu","checklist"], answer: "Antes da viagem, confirme pneus, iluminação, combustível, documentação e funcionamento dos equipamentos de rastreamento. Anomalias devem ser comunicadas antes da saída.", source: "Conhecimento básico de transporte rodoviário" },
-  { keys: ["motorista","condutor"], answer: "O motorista ou condutor é o profissional responsável pela condução segura do veículo, pela conferência operacional e pela comunicação de ocorrências durante a viagem.", source: "Conhecimento básico de logística" },
-  { keys: ["transportadora","embarcador","destinatário","destinatario"], answer: "O <b>embarcador</b> é quem contrata ou origina o transporte da carga; a <b>transportadora</b> executa o deslocamento; e o <b>destinatário</b> recebe a mercadoria no destino.", source: "Conhecimento básico de logística" },
-  { keys: ["janela","lead time","prazo"], answer: "Janela é o período permitido para coleta ou entrega. Lead time é o tempo total entre o início e a conclusão de um processo logístico, incluindo espera, transporte e conferências.", source: "Conhecimento básico de logística" },
-  { keys: ["lacre","lacres"], answer: "O lacre ajuda a preservar e comprovar a integridade do compartimento de carga. Seu número e condição devem ser conferidos e registrados conforme o procedimento da operação.", source: "Conhecimento básico de logística" },
-  { keys: ["tks", "código q", "codigo q"], answer: "No Código Q, <b>TKS</b> significa <b>obrigado</b>.", source: "Cosmo" },
+  { keys: ["tks"], answer: "No Código Q, <b>TKS</b> significa <b>obrigado</b>.", source: "Cosmo" },
 ];
 
 const pages = [...document.querySelectorAll("[data-page]")];
@@ -1281,7 +1270,7 @@ document.getElementById("floatingCosmoForm")?.addEventListener("submit", async (
   appendQuickCosmoMessage(question, "user"); input.value = "";
   const local = findAnswer(question);
   if (local.blocked || local.matched) { appendQuickCosmoMessage(plainMessageText(local.answer), "bot"); return; }
-  if (!isAllowedCosmoQuestion(question)) { appendQuickCosmoMessage("Posso ajudar somente com logística, rastreamento, transportes, manuais e procedimentos operacionais.", "bot"); return; }
+  if (!isAllowedCosmoQuestion(question)) { appendQuickCosmoMessage("Posso explicar conceitos e ajudar com dúvidas, mas não elaboro códigos, scripts, sites ou programas.", "bot"); return; }
   try { appendQuickCosmoMessage((await askNvidiaCosmo(question)) || local.answer, "bot"); }
   catch { appendQuickCosmoMessage("No momento não consigo responder a pergunta. Tente novamente mais tarde.", "bot"); }
 });
