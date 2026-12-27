@@ -1,7 +1,7 @@
 project_id = "treinamento-smart"
 
 [functions.cosmo-chat]
-verify_jwt = true
+verify_jwt = false
 
 [functions.admin-create-user]
 verify_jwt = true

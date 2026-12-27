@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Operações | Portal SmartTech</title>
+  <link rel="icon" type="image/png" href="assets/smart-risk-logo.png" />
+  <style>
+    body{margin:0;background:#eef3f8;color:#0c2036;font:16px/1.5 system-ui,sans-serif}
+    header{background:#0c2036;color:white;padding:1rem max(1rem,5vw);display:flex;gap:1.5rem;align-items:center;flex-wrap:wrap}
+    header a{color:white} header img{width:130px} main{max-width:880px;margin:2rem auto;padding:0 1rem}
+    section{background:white;border:1px solid #cad8e6;padding:1.2rem;margin:1rem 0;border-radius:.55rem}
+    h2{margin-top:0} label{display:block;margin:.65rem 0}
+    input:not([type=checkbox]),select,textarea{display:block;width:100%;box-sizing:border-box;padding:.55rem;font:inherit}
+    button{font:inherit;padding:.45rem .85rem;cursor:pointer} nav{display:flex;gap:.5rem;flex-wrap:wrap}
+    [aria-current=true]{background:#0d4f91;color:white} article{border-top:1px solid #cad8e6;padding:1rem 0}
+    article p{white-space:pre-wrap;overflow-wrap:anywhere} #status{min-height:1.5em}
+  </style>
+</head>
+<body>
+  <header><img src="assets/smart-risk-logo.png" alt="Smart Risk" /><a href="index.html#inicio">Portal SmartTech</a><button id="logout" hidden>Sair</button></header>
+  <main>
+    <h1>Passagem de plantão</h1>
+    <p id="identity"></p>
+    <a id="login" href="admin-login.html" hidden>Entrar no portal</a>
+    <nav id="tabs" aria-label="Operações">
+      <button data-panel="history" hidden>Histórico</button>
+      <button data-panel="register" hidden>Registrar passagem</button>
+      <button data-panel="settings" hidden>Configurações</button>
+    </nav>
+    <p id="status" role="status"></p>
+    <section id="history" hidden>
+      <h2>Histórico por base</h2>
+      <label>Base<select id="historyBase"></select></label>
+      <div id="entries"></div>
+    </section>
+    <section id="register" hidden>
+      <h2>Registrar passagem</h2>
+      <form id="handoverForm">
+        <label>Base<select name="base" required></select></label>
+        <label>Turno<select name="shift"><option>Manhã</option><option>Tarde</option><option>Noite</option></select></label>
+        <label>Resumo do plantão<textarea name="summary" rows="5" minlength="3" maxlength="4000" required></textarea></label>
+        <label>Pendências para o próximo turno<textarea name="pending" rows="3" maxlength="4000"></textarea></label>
+        <button>Registrar</button>
+      </form>
+    </section>
+    <section id="settings" hidden>
+      <h2>Configurações de operação</h2>
+      <form id="baseForm">
+        <label>Nome da nova base<input name="name" minlength="2" maxlength="80" required /></label>
+        <button>Cadastrar base</button>
+      </form>
+      <hr />
+      <h3>Criar acesso vinculado à base</h3>
+      <form id="accessForm">
+        <label>Nome<input name="name" minlength="2" maxlength="80" required /></label>
+        <label>E-mail<input name="email" type="email" required /></label>
+        <label>Senha inicial<input name="password" type="password" minlength="8" required autocomplete="new-password" /></label>
+        <label>Perfil<select name="role"><option value="operator">Operador</option><option value="supervisor">Supervisor</option></select></label>
+        <label>Base<select name="base" required></select></label>
+        <fieldset><legend>Abas disponíveis</legend>
+          <label><input name="tabs" value="history" type="checkbox" checked /> Histórico</label>
+          <label id="registerOption"><input name="tabs" value="register" type="checkbox" checked /> Registrar passagem</label>
+        </fieldset>
+        <button>Criar usuário</button>
+      </form>
+    </section>
+  </main>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="supabase-config.js"></script>
+  <script src="supabase-client.js"></script>
+  <script src="operacoes.js"></script>
+</body>
+</html>

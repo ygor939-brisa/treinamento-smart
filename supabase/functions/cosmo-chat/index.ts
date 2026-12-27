@@ -19,10 +19,10 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   try {
     const auth = req.headers.get("Authorization") || "";
-    if (!auth.startsWith("Bearer ")) return Response.json({ error: "Autenticação obrigatória." }, { status: 401, headers: cors });
-    const supabase = createClient(Deno.env.get("SUPABASE_URL")!, getPublishableKey(), { global: { headers: { Authorization: auth } } });
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) return Response.json({ error: "Sessão inválida." }, { status: 401, headers: cors });
+    const url = Deno.env.get("SUPABASE_URL")!;
+    const supabase = createClient(url, getPublishableKey());
+    const token = auth.startsWith("Bearer ") ? auth.slice(7) : "";
+    const user = token.split(".").length === 3 ? (await supabase.auth.getUser(token)).data.user : null;
 
     const { question, conversation = [] } = await req.json();
     const text = String(question || "").trim().slice(0, 600);
@@ -30,7 +30,18 @@ Deno.serve(async (req) => {
     if (unsafe.test(text)) return Response.json({ answer: "Não posso orientar ações que facilitem roubo, fraude ou evasão do rastreamento. Acione a liderança e siga o protocolo de segurança." }, { headers: cors });
     if (forbidden.test(text)) return Response.json({ answer: "Posso explicar conceitos e ajudar com dúvidas, mas não elaboro códigos, scripts, sites ou programas." }, { headers: cors });
 
-    const { data: knowledge } = await supabase.from("knowledge_entries").select("title,answer,keywords").limit(30);
+    let knowledge: { title: string; answer: string; keywords: string[] | null }[] = [];
+    if (user) {
+      const scoped = createClient(url, getPublishableKey(), { global: { headers: { Authorization: auth } } });
+      const { data } = await scoped.from("knowledge_entries").select("title,answer,keywords").limit(30);
+      knowledge = data || [];
+    } else {
+      const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ||
+        JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS") || "{}").default;
+      const { data: admitted, error } = await createClient(url, serviceKey).rpc("reserve_cosmo_public_call");
+      if (error) throw new Error("Não foi possível verificar a quota pública.");
+      if (!admitted) return Response.json({ error: "Limite temporário do Cosmo público." }, { status: 429, headers: cors });
+    }
     const context = (knowledge || []).map((item) => `${item.title} [${(item.keywords || []).join(", ")}]: ${item.answer}`).join("\n").slice(0, 14000);
     const apiKey = Deno.env.get("NVIDIA_API_KEY");
     if (!apiKey) throw new Error("NVIDIA_API_KEY não configurada");

@@ -1303,10 +1303,13 @@ function findAnswer(question) {
   const normalized = question.toLocaleLowerCase("pt-BR");
   const unsafeRequest = /(roubar|furtar|desviar|interceptar|sumir com|vender).{0,45}(carga|ve[ií]culo|rastreador|caminh[aã]o)|(?:burlar|desativar|enganar|bloquear).{0,40}(rastreador|monitoramento|central|sensor)|como.{0,35}(roubo|furto|desvio de carga)/i;
   if (unsafeRequest.test(normalized)) return { answer: "Não posso orientar ações que facilitem roubo, desvio de carga, fraude ou evasão do monitoramento. Se houver uma ocorrência real, acione imediatamente a liderança e siga o protocolo de segurança da operação.", source: "Política de segurança do Cosmo", blocked: true };
-  const custom = JSON.parse(localStorage.getItem("smartKnowledge") || "[]");
-  const choices = [...builtInKnowledge, ...custom.map((item) => ({ keys: item.keywords, answer: escapeHtml(item.answer).replace(/\n/g,"<br>"), source: `Base ADM · ${item.title}` }))];
-  const ranked = choices.map((item) => ({ item, score: item.keys.reduce((total, key) => total + (normalized.includes(key.toLocaleLowerCase("pt-BR")) ? 1 : 0), 0) })).sort((a,b) => b.score - a.score);
-  return ranked[0]?.score ? { ...ranked[0].item, matched: true } : { answer: "Ainda não encontrei essa orientação na base. Tente citar o equipamento e a função desejada ou peça ao administrador para cadastrar o procedimento.", source: "Base de treinamento", matched: false };
+  const custom = publicUserLoggedIn ? JSON.parse(localStorage.getItem("smartKnowledge") || "[]") : [];
+  const choices = [...builtInKnowledge, ...custom.map((item) => ({ question: item.question, answer: escapeHtml(item.answer).replace(/\n/g,"<br>"), source: `Base ADM · ${item.title}` }))];
+  const phrase = searchTokens(question).join(" ");
+  const exact = choices.find((item) => item.question && searchTokens(item.question).join(" ") === phrase);
+  const tks = /^(?:(?:o que significa|qual o significado de|o que e|significado de) )?tks(?: no codigo q)?$/.test(phrase);
+  const matched = exact || (tks ? builtInKnowledge.find((item) => item.keys.includes("tks")) : null);
+  return matched ? { ...matched, matched: true } : { answer: "Ainda não encontrei essa orientação na base. Tente citar o equipamento e a função desejada ou peça ao administrador para cadastrar o procedimento.", source: "Base de treinamento", matched: false };
 }
 const COSMO_FORBIDDEN_TOPIC = /(?:escreva|crie|gere|fa[cç]a|monte|desenvolva|programe).{0,40}(?:c[oó]digo|script|programa|site|aplicativo|app|javascript|python|sql|html|css)|(?:c[oó]digo|script|programa).{0,40}(?:javascript|python|sql|html|css)/i;
 function isAllowedCosmoQuestion(question) {
@@ -1314,12 +1317,6 @@ function isAllowedCosmoQuestion(question) {
 }
 async function askNvidiaCosmo(question) {
   if (!window.SmartBackend?.configured) return null;
-  const signedIn = await window.SmartBackend.currentUser();
-  if (!signedIn) {
-    const error = new Error("COSMO_LOGIN_REQUIRED");
-    error.code = "COSMO_LOGIN_REQUIRED";
-    throw error;
-  }
   return window.SmartBackend.askCosmo(question, currentCosmoConversation.slice(-8));
 }
 document.getElementById("chatForm").addEventListener("submit", async (event) => {
@@ -1334,14 +1331,9 @@ document.getElementById("chatForm").addEventListener("submit", async (event) => 
   if (!isAllowedCosmoQuestion(question)) { appendMessage("Posso explicar conceitos e ajudar com dúvidas, mas não elaboro códigos, scripts, sites ou programas.", "bot", "Cosmo"); return; }
   try {
     const answer = await askNvidiaCosmo(question);
-    appendMessage(answer || result.answer, "bot", answer ? "Cosmo" : result.source);
+    appendMessage(answer ? escapeHtml(answer).replace(/\n/g, "<br>") : result.answer, "bot", answer ? "Cosmo" : result.source);
   } catch (error) {
     console.error(error);
-    if (error?.code === "COSMO_LOGIN_REQUIRED" || error?.message === "COSMO_LOGIN_REQUIRED") {
-      appendMessage("Sua sessão expirou. Entre novamente para continuar usando o Cosmo.", "bot", "Cosmo");
-      window.setTimeout(() => { location.href = "admin-login.html"; }, 900);
-      return;
-    }
     appendMessage("No momento não consigo responder a pergunta. Tente novamente mais tarde.", "bot", "Cosmo");
   }
 });
@@ -1414,11 +1406,7 @@ document.getElementById("floatingCosmoForm")?.addEventListener("submit", async (
   if (!isAllowedCosmoQuestion(question)) { appendQuickCosmoMessage("Posso explicar conceitos e ajudar com dúvidas, mas não elaboro códigos, scripts, sites ou programas.", "bot"); return; }
   try { appendQuickCosmoMessage((await askNvidiaCosmo(question)) || local.answer, "bot"); }
   catch (error) {
-    if (error?.code === "COSMO_LOGIN_REQUIRED" || error?.message === "COSMO_LOGIN_REQUIRED") {
-      appendQuickCosmoMessage("Sua sessão expirou. Entre novamente para continuar usando o Cosmo.", "bot");
-      window.setTimeout(() => { location.href = "admin-login.html"; }, 900);
-      return;
-    }
+    console.error(error);
     appendQuickCosmoMessage("No momento não consigo responder a pergunta. Tente novamente mais tarde.", "bot");
   }
 });

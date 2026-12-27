@@ -37,8 +37,8 @@ if (loginForm) {
           window.location.href = "admin.html#settings";
         } else {
           localStorage.removeItem(ADMIN_SESSION_KEY);
-          localStorage.setItem("smartCoordinatorAuthenticatedV1", "true");
-          window.location.href = "index.html#painel";
+          localStorage.removeItem("smartCoordinatorAuthenticatedV1");
+          window.location.href = "operacoes.html";
         }
       } catch (error) {
         console.error(error);

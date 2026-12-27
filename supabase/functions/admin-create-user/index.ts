@@ -17,13 +17,23 @@ Deno.serve(async (req) => {
     const { data: { user } } = await scoped.auth.getUser();
     if (!user) return Response.json({ error: "Não autorizado." }, { status: 401, headers: cors });
     const { data: profile } = await scoped.from("profiles").select("role").eq("id", user.id).single();
-    if (profile?.role !== "admin") return Response.json({ error: "Apenas administradores podem criar usuários." }, { status: 403, headers: cors });
-    const { name, email, password, role } = await req.json();
-    if (!['admin', 'coordinator'].includes(role)) return Response.json({ error: "Perfil inválido." }, { status: 400, headers: cors });
+    const isAdmin = profile?.role === "admin";
+    if (!isAdmin && profile?.role !== "coordinator") return Response.json({ error: "Sem permissão para criar usuários." }, { status: 403, headers: cors });
+    const { name, email, password, role, baseId = null, tabs = [] } = await req.json();
+    const limitedRole = role === "operator" || role === "supervisor";
+    if (!limitedRole && !(isAdmin && ["admin", "coordinator"].includes(role))) {
+      return Response.json({ error: "Perfil inválido para este acesso." }, { status: 403, headers: cors });
+    }
+    const allowedTabs = role === "operator" ? ["history", "register"] : ["history"];
+    if (limitedRole && (!baseId || !Array.isArray(tabs) || !tabs.length || !tabs.every((tab) => allowedTabs.includes(tab)))) {
+      return Response.json({ error: "Selecione uma base e abas válidas." }, { status: 400, headers: cors });
+    }
     const admin = createClient(url, service);
     const { data, error } = await admin.auth.admin.createUser({ email, password, email_confirm: true, user_metadata: { name } });
     if (error) throw error;
-    const { error: profileError } = await admin.from("profiles").update({ name, email, role }).eq("id", data.user.id);
+    const { error: profileError } = await admin.from("profiles").update({
+      name, email, role, base_id: limitedRole ? baseId : null, portal_tabs: limitedRole ? [...new Set(tabs)] : [],
+    }).eq("id", data.user.id).select("id").single();
     if (profileError) {
       await admin.auth.admin.deleteUser(data.user.id);
       throw profileError;
