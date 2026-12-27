@@ -358,7 +358,7 @@ function navigate(route, updateHash = true) {
   if (updateHash) history.replaceState(null, "", `#${route}`);
   window.scrollTo({ top: 0, behavior: "smooth" });
   const titles = { inicio: "Treinamento Smart", painel: "Painel do usuário", manuais: "Manuais de teclado", "manuais-tecnologia": "Manuais de tecnologia", desbloqueio: "Desbloqueio sem sinal", "ferramenta-vgeo": "VGeo", "ferramenta-nc-maker": "NC Maker", "ferramenta-sinal": "SINAL · PRF", "mapa-risco": "Mapa de risco", novidades: "Novidades", "codigo-fonetico": "Código fonético", sugestoes: "Sugestões", analista: "Cosmo", admin: "Área ADM" };
-  document.title = `${titles[route] || "Treinamento Smart"} | Smart Risk`;
+  document.title = route === "inicio" ? "Portal SmartTech" : `${titles[route] || "Início"} | Portal SmartTech`;
   if (["mapa-risco", "novidades"].includes(route)) renderMediaPages();
   window.requestAnimationFrame(refreshScenes);
 }
@@ -772,6 +772,7 @@ async function openStoredManual(id) {
   const labels = { keyboard: "Manual de teclado", technology: "Manual de tecnologia" };
   document.getElementById("dialogContent").innerHTML = `<div class="dialog-body stored-manual-dialog"><div class="dialog-head"><span class="section-kicker">${labels[item.category] || "Documento"}</span><h2>${escapeHtml(item.title)}</h2><p>${escapeHtml(item.technologyName || item.technology)}</p></div>${isPdf ? `<iframe src="${objectUrl}" title="${escapeHtml(item.title)}"></iframe>` : `<div class="stored-file-message"><b>Arquivo cadastrado</b><p>Use o botão abaixo para abrir ou baixar o documento.</p></div>`}<a class="primary-button" href="${objectUrl}" download="${escapeHtml(item.fileName || item.title)}">Baixar arquivo</a></div>`;
   manualDialog.showModal();
+  if (item.category === "keyboard" && isPdf) addManualPdfActions(item, objectUrl);
   manualDialog.addEventListener("close", () => URL.revokeObjectURL(objectUrl), { once: true });
 }
 const normalizeSearchText = (value = "") => String(value).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("pt-BR");
@@ -848,6 +849,134 @@ function openManualZoom() {
   updateManualZoom();
   if (!manualZoomDialog.open) manualZoomDialog.showModal();
 }
+async function keyboardManualPdf(source) {
+  if (source.imported) {
+    const response = await fetch(source.base + "/manual.pdf");
+    if (response.ok) {
+      const blob = await response.blob();
+      if (await blob.slice(0, 5).text() === "%PDF-") return blob;
+    }
+  }
+  const pdf = await PDFLib.PDFDocument.create();
+  for (let number = 1; number <= source.pages; number += 1) {
+    const response = await fetch(pageManualImage(source, number));
+    if (!response.ok) throw new Error("Página do manual indisponível.");
+    const bytes = await response.arrayBuffer();
+    const image = source.imported ? await pdf.embedJpg(bytes) : await pdf.embedPng(bytes);
+    const page = pdf.addPage([595, 842]);
+    const size = image.scale(Math.min(595 / image.width, 842 / image.height));
+    page.drawImage(image, { ...size, x: (595 - size.width) / 2, y: (842 - size.height) / 2 });
+  }
+  return new Blob([await pdf.save()], { type: "application/pdf" });
+}
+
+async function keyboardProcedurePdf(source) {
+  const { PDFDocument, StandardFonts, rgb } = PDFLib;
+  const pdf = await PDFDocument.create();
+  const normal = await pdf.embedFont(StandardFonts.Helvetica);
+  const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
+  const navy = rgb(.04, .13, .23);
+  const routine = [
+    ["Identifique o equipamento", "Confirme placa, base e modelo do teclado. Abra o manual correspondente no Portal SmartTech."],
+    ["Confira a tela", "Com o veículo parado em local seguro, confirme com o motorista o que aparece no equipamento. Registre o horário e o alerta exibido."],
+    ["Oriente a navegação", "Consulte no manual do modelo o menu e a função solicitada. Oriente uma etapa por vez e confira o retorno da tela."],
+    ["Valide antes de confirmar", "Revise a placa, a função selecionada e os dados digitados. Para comandos críticos, confirme a autorização e o procedimento vigente."],
+    ["Registre o resultado", "Anote a ação, o horário e o retorno. Se houver pendência, inclua-a na passagem de plantão da base."],
+  ];
+  const manual = manuals.find((item) => item.id === source.id);
+  const modelNavigation = {
+    "teclado-autotrac": [
+      ["Leia a mensagem da Central", "Localize a mensagem recebida no MCT. Em mensagens longas, use as setas para cima e para baixo. Consulte as páginas 11 e 16."],
+      ["Responda à mensagem selecionada", "Com a mensagem aberta, use RESPONDER. Confira o texto e identifique o atendimento antes de enviar. Consulte a página 21."],
+    ],
+    "teclado-hibrido": [
+      ["Verifique as indicações da tela", "Confira o estado do GPS, da comunicação e da conexão do teclado pelos ícones do TSC. Consulte a página 1."],
+      ["Consulte mensagens recebidas", "Use F8 para abrir as mensagens recebidas. Confira o conteúdo antes de orientar o motorista. Consulte a página 1."],
+    ],
+    "teclado-onixsat": [
+      ["Abra o atalho Mensagem Livre", "Selecione Mensagem Livre e confirme para abrir a edição. Consulte a página 13."],
+      ["Revise e envie", "Digite o texto, revise o conteúdo e siga as confirmações indicadas pelo equipamento. Consulte a página 13."],
+    ],
+    "teclado-sascar-novo": [
+      ["Abra Mensagens", "No aplicativo SasMDT, acesse Mensagens. Consulte a página 13 para identificar a tela."],
+      ["Confira o sentido da mensagem", "Alterne entre Recebidas e Enviadas conforme o atendimento. Confirme o horário e registre o retorno observado."],
+    ],
+    "teclado-sascar-td50": [
+      ["Abra as mensagens recebidas", "Pressione F8 e selecione a mensagem com as teclas de movimentação do cursor. Consulte as páginas 30 e 31."],
+      ["Acesse o envio de mensagens", "Use F9 para abrir o envio de mensagens. Revise o texto antes de confirmar. Consulte a página 33."],
+    ],
+  };
+  const navigation = modelNavigation[source.id] || manual?.flow?.filter(([title, detail]) =>
+    !/senha|bloque|igni|atuador|emergência/i.test(title + " " + detail));
+  const sections = [
+    ["Rotina de atendimento", routine],
+    ...(navigation?.length ? [["Navegação do equipamento", navigation]] : []),
+  ];
+  pdf.setTitle("Procedimentos Smart Risk - " + pdfSafe(source.title));
+  for (const [heading, steps] of sections) {
+    let page;
+    let y;
+    const newPage = () => {
+      page = pdf.addPage([595, 842]);
+      page.drawRectangle({ x: 0, y: 743, width: 595, height: 99, color: navy });
+      page.drawText("PORTAL SMARTTECH / SMART RISK", { x: 42, y: 808, font: bold, size: 10, color: rgb(.67, .83, 1) });
+      page.drawText(heading, { x: 42, y: 770, font: bold, size: 23, color: rgb(1, 1, 1) });
+      y = 708;
+      for (const line of wrapPdfText(source.title, bold, 14, 510)) {
+        page.drawText(line, { x: 42, y, font: bold, size: 14, color: navy });
+        y -= 20;
+      }
+      y -= 16;
+      page.drawText("Consulte o manual do modelo e o procedimento vigente da base.", { x: 42, y: 35, size: 9, font: normal, color: navy });
+    };
+    newPage();
+    for (const [index, [title, detail]] of steps.entries()) {
+      const lines = wrapPdfText(detail, normal, 11, 508);
+      if (y - lines.length * 16 < 72) newPage();
+      page.drawText(pdfSafe((index + 1) + ". " + title), { x: 42, y, font: bold, size: 13, color: navy });
+      y -= 20;
+      for (const line of lines) {
+        page.drawText(line, { x: 42, y, font: normal, size: 11, color: navy });
+        y -= 16;
+      }
+      y -= 19;
+    }
+  }
+  return new Blob([await pdf.save()], { type: "application/pdf" });
+}
+
+function addManualPdfActions(source, originalUrl = "") {
+  const container = document.createElement("div");
+  container.className = "manual-reader-controls";
+  const actions = [
+    ["Gerar PDF do manual", source.title, () => originalUrl || keyboardManualPdf(source)],
+    ["Gerar manual de procedimentos", "Procedimentos Smart Risk - " + source.title, () => keyboardProcedurePdf(source)],
+  ];
+  for (const [label, filename, generate] of actions) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = label;
+    button.onclick = async () => {
+      button.disabled = true;
+      try {
+        const file = await generate();
+        const link = document.createElement("a");
+        link.href = typeof file === "string" ? file : URL.createObjectURL(file);
+        link.download = filename + ".pdf";
+        link.click();
+        if (typeof file !== "string") setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+      } catch (error) {
+        console.error(error);
+        showToast("Não foi possível gerar o PDF deste manual.");
+      } finally {
+        button.disabled = false;
+      }
+    };
+    container.append(button);
+  }
+  document.querySelector("#dialogContent .dialog-body").append(container);
+}
+
 function openPageManual(source, legacyManual = null) {
   activePageManual = source;
   activeManualPage = 1;
@@ -863,6 +992,7 @@ function openPageManual(source, legacyManual = null) {
   document.getElementById("manualInlineSearch").addEventListener("submit", (event) => { event.preventDefault(); searchPageManual(document.getElementById("manualInlineSearchInput").value.trim()); });
   manualDialog.showModal();
   setPageManualPage(1);
+  if (source.category === "keyboard") addManualPdfActions(source);
 }
 function openImportedManual(id) {
   const manual = importedManuals.find((item) => item.id === id);
