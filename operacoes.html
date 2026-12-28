@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Início | Portal SmartTech</title>
   <link rel="icon" type="image/png" href="assets/smart-risk-logo.png" />
-  <link rel="stylesheet" href="portal-workspace.css?v=20261228" />
+  <link rel="stylesheet" href="portal-workspace.css?v=20261229" />
 </head>
 <body class="ops-page">
   <main class="ops-shell">
@@ -24,9 +24,10 @@
         <form id="handoverForm">
           <div class="ops-form-grid">
             <label>Base<select name="base" required></select></label>
-            <label>Turno<select name="shift"><option>Manhã</option><option>Tarde</option><option>Noite</option></select></label>
+            <label>Plantão<select name="shift" required></select></label>
           </div>
-          <label>Resumo do plantão<textarea name="summary" rows="5" minlength="3" maxlength="4000" required></textarea></label>
+          <fieldset><legend>Veículos da passagem</legend><div id="handoverVehicles"></div><button class="ops-secondary" id="addHandoverVehicle" type="button">Adicionar veículo</button></fieldset>
+          <label>Informações adicionais do plantão<textarea name="summary" rows="4" maxlength="4000"></textarea></label>
           <label>Pendências para o próximo turno<textarea name="pending" rows="3" maxlength="4000"></textarea></label>
           <button>Registrar passagem</button>
         </form>
@@ -37,6 +38,19 @@
           <button>Cadastrar base</button>
         </form>
         <div id="baseList" class="ops-list"></div>
+        <div id="shiftSettings" hidden>
+          <h2>Plantões por base</h2>
+          <form id="shiftForm">
+            <div class="ops-form-grid">
+              <label>Base<select name="base" required></select></label>
+              <label>Nome do plantão<input name="name" required minlength="2" maxlength="80" /></label>
+              <label>Início (opcional)<input name="starts" type="time" /></label>
+              <label>Fim (opcional)<input name="ends" type="time" /></label>
+            </div>
+            <button>Cadastrar plantão</button>
+          </form>
+          <div class="ops-list" id="shiftList"></div>
+        </div>
       </section>
       <div data-view="users" class="ops-split" hidden>
         <section class="ops-panel">
@@ -55,6 +69,7 @@
               <label>Base<select name="base"></select></label>
             </div>
             <fieldset><legend>Abas disponíveis</legend><div class="ops-checks" id="tabOptions"></div></fieldset>
+            <fieldset><legend>Permissões de adicionar</legend><div class="ops-checks" id="actionOptions"></div></fieldset>
             <div class="ops-actions"><button id="userSave">Criar usuário</button><button class="ops-secondary" id="newUser" type="button" hidden>Novo usuário</button></div>
           </form>
           <form id="passwordForm" hidden>
@@ -68,8 +83,8 @@
   </main>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="supabase-config.js"></script>
-  <script src="supabase-client.js?v=20261228"></script>
-  <script src="portal-access.js?v=20261228"></script>
-  <script src="operacoes.js?v=20261228"></script>
+  <script src="supabase-client.js?v=20261229"></script>
+  <script src="portal-access.js?v=20261229"></script>
+  <script src="operacoes.js?v=20261229"></script>
 </body>
 </html>

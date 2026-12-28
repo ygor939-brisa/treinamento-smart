@@ -13,7 +13,7 @@
   };
 
   async function profileFor(userId) {
-    const { data, error } = await requireClient().from("profiles").select("id,name,email,role,created_at,base_id,portal_tabs,tabs_configured").eq("id", userId).single();
+    const { data, error } = await requireClient().from("profiles").select("id,name,email,role,created_at,base_id,portal_tabs,tabs_configured,portal_actions").eq("id", userId).single();
     if (error) throw error;
     return data;
   }

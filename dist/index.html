@@ -7,7 +7,7 @@
     <meta name="description" content="Treinamento Smart: procedimentos operacionais de rastreamento, teclados e desbloqueio sem sinal." />
     <title>Portal SmartTech</title>
     <link rel="icon" type="image/png" href="assets/smart-risk-logo.png" />
-  <link rel="stylesheet" href="portal-workspace.css?v=20261228" />
+  <link rel="stylesheet" href="portal-workspace.css?v=20261229" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
@@ -73,20 +73,9 @@
         <a href="#manuais" data-route="manuais"><svg class="nav-icon" aria-hidden="true"><use href="assets/icons/sprite.svg#keyboard"></use></svg><span>Manuais de teclado</span></a>
         <a href="#manuais-tecnologia" data-route="manuais-tecnologia"><svg class="nav-icon" aria-hidden="true"><use href="assets/icons/sprite.svg#technology"></use></svg><span>Manuais de tecnologia</span></a>
         <a href="#desbloqueio" data-route="desbloqueio"><svg class="nav-icon" aria-hidden="true"><use href="assets/icons/sprite.svg#unlock"></use></svg><span>Desbloqueio sem sinal</span></a>
-        <div class="nav-tools" id="navTools">
-          <button class="nav-tools-toggle" id="navToolsToggle" type="button" aria-expanded="false" aria-controls="navToolsMenu"><svg class="nav-icon" aria-hidden="true"><use href="assets/icons/sprite.svg#tools"></use></svg><span>Ferramentas</span><i aria-hidden="true">⌄</i></button>
-          <div class="nav-tools-menu" id="navToolsMenu">
-            <a href="#ferramenta-vgeo" data-route="ferramenta-vgeo"><img src="assets/icons/svg/vgeo-map.svg" alt="" /><span>VGeo · DNIT</span></a>
-            <a href="#ferramenta-nc-maker" data-route="ferramenta-nc-maker"><img src="assets/icons/svg/nc-communication.svg" alt="" /><span>NC Maker</span></a>
-            <a href="#ferramenta-sinal" data-route="ferramenta-sinal"><img src="assets/icons/svg/vehicle-alert.svg" alt="" /><span>SINAL · PRF</span></a>
-            <a href="#mapa-risco" data-route="mapa-risco"><img src="assets/icons/svg/map-risk.svg" alt="" /><span>Mapa de risco</span></a>
-            <a href="#novidades" data-route="novidades"><img src="assets/icons/svg/news.svg" alt="" /><span>Novidades</span></a>
-            <a href="#codigo-fonetico" data-route="codigo-fonetico"><img src="assets/icons/svg/phonetic-code.svg" alt="" /><span>Código fonético</span></a>
-            <a href="#sugestoes" data-route="sugestoes"><img src="assets/icons/svg/suggestion.svg" alt="" /><span>Sugestões</span></a>
-          </div>
-        </div>
+
         <a href="#analista" data-route="analista"><svg class="nav-icon" aria-hidden="true"><use href="assets/icons/sprite.svg#cosmo"></use></svg><span>Cosmo</span></a>
-        <details class="nav-tools guest-handover"><summary class="nav-tools-toggle"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8h15m-4-4 4 4-4 4M21 16H6m4-4-4 4 4 4" fill="none" stroke="currentColor" stroke-width="1.7"/></svg><span>Passagem de plantão</span><i aria-hidden="true">⌄</i></summary><div class="nav-tools-menu"><a href="operacoes.html#register">Realizar passagem</a><a href="operacoes.html#received">Recebidas</a><a href="operacoes.html#history">Histórico</a></div></details>
+
         <a class="admin-config-nav" href="admin.html#settings" hidden><svg class="nav-icon" aria-hidden="true"><use href="assets/icons/sprite.svg#settings"></use></svg><span>Configurações</span></a>
         <a class="nav-admin-link lock-only-link" href="admin-login.html" aria-label="Entrar"><img src="assets/icons/svg/admin-lock.svg" alt="" /><span class="sr-only">Entrar</span></a>
     </nav>
@@ -252,12 +241,13 @@
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="supabase-config.js"></script>
-    <script src="supabase-client.js?v=20261228"></script>
-    <script src="portal-access.js?v=20261228"></script>
+    <script src="supabase-client.js?v=20261229"></script>
+    <script src="portal-access.js?v=20261229"></script>
+    <script src="portal-content.js?v=20261229"></script>
     <script src="assets/vendor/pdf-lib.min.js"></script>
     <script src="assets/training-library/js/manuals-data.js"></script>
     <script src="assets/manuals-imported/manuals-index.js"></script>
     <script src="manual-store.js"></script>
-  <script src="app.js?v=20261228"></script>
+  <script src="app.js?v=20261229"></script>
   </body>
 </html>

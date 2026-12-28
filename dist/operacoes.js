@@ -17,10 +17,41 @@
   const passwordForm = get("passwordForm");
   const roles = Object.keys(portal.roleLabels).filter(role => profile.role === "admin" || ["operator","supervisor"].includes(role));
   const can = id => portal.permitted(id,profile);
-  const settingsAllowed = ["bases","users","content"].some(can);
+  const settingsAllowed = ["bases","users"].some(can);
   const ids = ["inicio","register","received","history","settings","bases","users"];
   let bases;
   let users = [];
+  let shifts = [];
+  const canAdd = area => portal.canPublish(area,profile);
+  const entryForm = get("handoverForm");
+  const shiftSelect = entryForm.elements.shift;
+  function showShifts() {
+    const matching = shifts.filter(shift => shift.base_id === entryForm.elements.base.value);
+    const selected = shiftSelect.value;
+    shiftSelect.replaceChildren(new Option(matching.length ? "Selecione o plantão" : "Nenhum plantão cadastrado nesta base",""), ...matching.map(shift => new Option(shift.name,shift.id)));
+    if (matching.some(shift => shift.id === selected)) shiftSelect.value = selected;
+  }
+  async function loadShifts() {
+    shifts = unwrap(await db.from("operation_shifts").select("id,name,base_id,starts_at,ends_at").order("name"));
+    showShifts();
+    get("shiftList").replaceChildren(...shifts.map(shift => {
+      const row = document.createElement("article");
+      const hours = [shift.starts_at,shift.ends_at].filter(Boolean).map(time => time.slice(0,5)).join(" às ");
+      row.append(text("strong",shift.name),text("small",[bases.find(base => base.id === shift.base_id)?.name,hours].filter(Boolean).join(" · ")));
+      return row;
+    }));
+  }
+  entryForm.elements.base.onchange = showShifts;
+  get("addHandoverVehicle").onclick = () => {
+    const container = get("handoverVehicles");
+    if (container.childElementCount >= 50) { message("O limite é de 50 veículos por passagem."); return; }
+    const row = document.createElement("div");
+    row.className = "ops-form-grid handover-vehicle";
+    row.innerHTML = '<label>Placa<input name="plate" required minlength="7" maxlength="8" placeholder="ABC1D23" /></label><label>Transportadora<input name="carrier" required minlength="2" maxlength="120" /></label><label>Resumo breve<input name="vehicleSummary" maxlength="500" /></label><button class="ops-secondary" type="button">Remover</button>';
+    row.querySelector("button").onclick = () => row.remove();
+    container.append(row);
+    row.querySelector("input").focus();
+  };
   let editing = null;
   let active = "";
   let historyRequest = 0;
@@ -80,6 +111,7 @@
     fillBase(get("historyBase"));
     fillBase(get("handoverForm").elements.base);
     fillBase(access.elements.base,true);
+    fillBase(get("shiftForm").elements.base);
     const items = bases.map(base => {
       const article = document.createElement("article");
       article.append(text("strong",base.name));
@@ -94,7 +126,7 @@
     const entries = get("entries");
     entries.textContent = base ? "Carregando…" : "Nenhuma base disponível para este acesso.";
     if (!base) return;
-    let query = db.from("shift_handovers").select("shift,summary,pending,author_name,created_at")
+    let query = db.from("shift_handovers").select("shift,summary,pending,author_name,created_at,vehicles")
       .eq("base_id",base).order("created_at",{ascending:false}).limit(100);
     if (active === "received") query = query.or("author_id.neq." + user.id + ",author_id.is.null");
     const records = unwrap(await query);
@@ -104,12 +136,17 @@
       const article = document.createElement("article");
       article.append(text("strong",record.shift + " · " + record.author_name),
         text("small",new Date(record.created_at).toLocaleString("pt-BR")),text("p",record.summary));
+      if (record.vehicles?.length) {
+        const list = document.createElement("ul");
+        for (const vehicle of record.vehicles) list.append(text("li",[vehicle.plate,vehicle.carrier,vehicle.summary].filter(Boolean).join(" · ")));
+        article.append(list);
+      }
       if (record.pending) article.append(text("p","Pendências: " + record.pending));
       entries.append(article);
     }
   }
 
-  function renderOptions(role, selected) {
+  function renderOptions(role, selected, selectedActions = []) {
     const options = get("tabOptions");
     options.replaceChildren();
     for (const item of portal.catalog.filter(item => portal.available(item.id,role))) {
@@ -120,9 +157,31 @@
       check.value = item.id;
       check.checked = selected.includes(item.id);
       label.append(check,document.createTextNode(item.label));
+      check.onchange = () => {
+        const data = new FormData(access);
+        renderActions(role,data.getAll("tabs"),data.getAll("actions"));
+      };
       options.append(label);
     }
+    renderActions(role,selected,selectedActions);
     access.elements.base.required = ["operator","supervisor"].includes(role);
+  }
+  function renderActions(role,tabs,selected) {
+    const labels = {keyboard:"Adicionar manuais de teclado",technology:"Adicionar manuais de tecnologia","risk-map":"Adicionar mapas de risco",news:"Adicionar novidades",cosmo:"Configurar Cosmo e salvar conversas",shifts:"Cadastrar plantões"};
+    const container = get("actionOptions");
+    container.replaceChildren();
+    for (const [area,tab] of Object.entries(portal.actions)) {
+      if (!portal.available(tab,role) || (area === "shifts" && !["admin","coordinator"].includes(role))) continue;
+      const label = document.createElement("label");
+      const check = document.createElement("input");
+      check.type = "checkbox";
+      check.name = "actions";
+      check.value = area;
+      check.disabled = !tabs.includes(tab);
+      check.checked = !check.disabled && selected.includes(area);
+      label.append(check,document.createTextNode(labels[area]));
+      container.append(label);
+    }
   }
   function openUser(target = null) {
     editing = target;
@@ -143,7 +202,7 @@
     get("userFormTitle").textContent = target ? "Editar usuário" : "Criar usuário";
     get("userSave").textContent = target ? "Salvar permissões" : "Criar usuário";
     const preset = target || { role, portal_tabs:["register","history"], tabs_configured:false };
-    renderOptions(role,portal.catalog.filter(item => portal.permitted(item.id,preset)).map(item => item.id));
+    renderOptions(role,portal.catalog.filter(item => portal.permitted(item.id,preset)).map(item => item.id),Object.keys(portal.actions).filter(area => portal.canPublish(area,preset)));
   }
   function renderUsers() {
     const term = get("userSearch").value.trim().toLocaleLowerCase("pt-BR");
@@ -193,32 +252,29 @@
     await loadBases();
     if (active !== id) return;
     if (["received","history"].includes(id)) await loadHistory();
+    if (id === "register" || id === "bases") await loadShifts();
     if (id === "users") await loadUsers();
   }
 
   cards(get("homeCards"), [
     ...portal.groups.slice(0,3).map(group => ({ ...group,items:group.items.filter(item => can(item.id)) })),
-    { label:"Suporte",items:portal.catalog.filter(item => item.id === "analista" && can(item.id)) },
+    { label:"Suporte",items:[
+      ...portal.catalog.filter(item => item.id === "analista" && can(item.id)),
+      ...(canAdd("cosmo") ? [{label:"Configuração do Cosmo",icon:"settings",description:"Adicione manuais e orientações ao assistente.",href:"index.html?configure=cosmo#analista"}] : []),
+    ] },
     { label:"Configurações",items:portal.groups.at(-1).items.filter(item => can(item.id)) },
   ]);
-  const contentSettings = [
-    ["contexts","Contextos do Cosmo","Contextos usados pelo assistente."],
-    ["files","Arquivos","Importe documentos para o Cosmo."],
-    ["manuals","Manuais","Gerencie os materiais dos equipamentos."],
-    ["risk-maps","Mapas de risco","Publique e organize mapas."],
-    ["news","Novidades","Publique comunicados do portal."],
-    ["suggestions","Sugestões","Acompanhe as sugestões enviadas."],
-    ["nvidia","NVIDIA API","Consulte a configuração do Cosmo."],
-  ].map(([section,label,description]) => ({label,description,icon:"settings",href:"admin.html?section=" + section + "#settings"}));
-  cards(get("settingsCards"), [
-    { label:"Acessos e operação",items:portal.groups.at(-1).items.filter(item => item.id !== "content" && can(item.id)) },
-    { label:"Conteúdo e ferramentas",items:can("content") ? contentSettings : [] },
-  ]);
+  cards(get("settingsCards"), [{items:portal.groups.at(-1).items.filter(item => can(item.id))}]);
   get("historyBase").onchange = () => loadHistory().catch(report);
   if (can("register")) bind("handoverForm",async (data,form) => {
+    const carriers = data.getAll("carrier");
+    const summaries = data.getAll("vehicleSummary");
+    const vehicles = data.getAll("plate").map((plate,index) => ({plate:plate.trim().toUpperCase().replace(/-/g,""),carrier:carriers[index].trim(),summary:summaries[index].trim()}));
+    if (vehicles.some(vehicle => !/^[A-Z]{3}[0-9][A-Z0-9][0-9]{2}$/.test(vehicle.plate))) throw new Error("Confira o formato das placas. Ex.: ABC1D23 ou ABC1234.");
     unwrap(await db.from("shift_handovers").insert({
-      base_id:data.get("base"),shift:data.get("shift"),summary:data.get("summary").trim(),pending:data.get("pending").trim()
+      base_id:data.get("base"),shift_id:data.get("shift"),vehicles,summary:data.get("summary").trim(),pending:data.get("pending").trim()
     }));
+    get("handoverVehicles").replaceChildren();
     form.elements.summary.value = "";
     form.elements.pending.value = "";
     message("Passagem de plantão registrada.");
@@ -230,11 +286,18 @@
     await loadBases();
     message("Base cadastrada.");
   });
+  get("shiftSettings").hidden = !canAdd("shifts");
+  if (canAdd("shifts")) bind("shiftForm",async (data,form) => {
+    unwrap(await db.from("operation_shifts").insert({base_id:data.get("base"),name:data.get("name").trim(),starts_at:data.get("starts") || null,ends_at:data.get("ends") || null}));
+    form.elements.name.value = "";
+    await loadShifts();
+    message("Plantão cadastrado.");
+  });
   if (can("users")) {
     access.elements.role.replaceChildren(...roles.map(role => new Option(portal.roleLabels[role],role)));
     access.elements.role.onchange = () => {
       const data = new FormData(access);
-      renderOptions(data.get("role"),data.getAll("tabs"));
+      renderOptions(data.get("role"),data.getAll("tabs"),data.getAll("actions"));
     };
     get("newUser").onclick = () => openUser();
     get("userSearch").oninput = renderUsers;
@@ -245,7 +308,7 @@
       if (["operator","supervisor"].includes(data.get("role")) && !baseId) throw new Error("Cadastre uma base em Configurações de abas e selecione-a para este acesso.");
       await window.SmartBackend.createUser({
         action:target ? "update" : "create", id:target?.id, name:data.get("name"),email:data.get("email"),
-        password:data.get("password"),role:data.get("role"),baseId,tabs:data.getAll("tabs"),
+        password:data.get("password"),role:data.get("role"),baseId,tabs:data.getAll("tabs"),actions:data.getAll("actions"),
       });
       message(target ? "Permissões atualizadas." : "Usuário criado.");
       await loadUsers();

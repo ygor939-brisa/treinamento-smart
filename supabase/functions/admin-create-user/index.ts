@@ -4,7 +4,7 @@ const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers
 const respond = (data: object, status = 200) => Response.json(data, { status, headers: cors });
 const key = (legacy: string, current: string) => Deno.env.get(legacy) || JSON.parse(Deno.env.get(current) || "{}").default;
 const operationalRoles = ["operator", "supervisor"];
-const profileFields = "id,name,email,role,base_id,portal_tabs,tabs_configured";
+const profileFields = "id,name,email,role,base_id,portal_tabs,tabs_configured,portal_actions";
 const commonTabs = ["manuais","manuais-tecnologia","desbloqueio","analista","ferramenta-vgeo","ferramenta-nc-maker","ferramenta-sinal","mapa-risco","novidades","codigo-fonetico","sugestoes","received","history"];
 
 Deno.serve(async (req) => {
@@ -26,7 +26,7 @@ Deno.serve(async (req) => {
     const admin = createClient(url, key("SUPABASE_SERVICE_ROLE_KEY", "SUPABASE_SECRET_KEYS"));
     const roles = isAdmin ? ["admin","coordinator", ...operationalRoles] : operationalRoles;
     const body = await req.json();
-    const { action = "create", id, role, baseId = null, password, tabs } = body;
+    const { action = "create", id, role, baseId = null, password, tabs, actions } = body;
     if (action === "list") {
       let query = admin.from("profiles").select(profileFields).order("name");
       if (!isAdmin) query = query.in("role", operationalRoles);
@@ -56,14 +56,21 @@ Deno.serve(async (req) => {
     const limitedRole = operationalRoles.includes(role);
     if (limitedRole && !baseId) return respond({ error: "Cadastre e selecione uma base para Operador ou Supervisor." }, 400);
     if (baseId) {
-      const { data: base } = await admin.from("operation_bases").select("id").eq("id", baseId).maybeSingle();
+      const { data: base, error: baseError } = await scoped.from("operation_bases").select("id").eq("id", baseId).maybeSingle();
+      if (baseError) throw baseError;
       if (!base) return respond({ error: "A base selecionada não existe." }, 400);
     }
     const allowed = [...commonTabs, ...(role !== "supervisor" ? ["register"] : []), ...(!limitedRole ? ["bases","users"] : []), ...(role === "admin" ? ["content"] : [])];
     if (tabs !== undefined && (!Array.isArray(tabs) || !tabs.every((tab) => allowed.includes(tab)))) {
       return respond({ error: "Uma ou mais abas são incompatíveis com o perfil selecionado." }, 400);
     }
-    const attrs = { name, role, base_id: baseId, portal_tabs: tabs === undefined ? [] : [...new Set(tabs)], tabs_configured: tabs !== undefined };
+    const actionAreas: Record<string,string> = { keyboard:"manuais",technology:"manuais-tecnologia","risk-map":"mapa-risco",news:"novidades",cosmo:"analista",shifts:"bases" };
+    if (actions !== undefined && (!Array.isArray(actions) || !Array.isArray(tabs) ||
+      !actions.every((value) => Object.hasOwn(actionAreas,value) && tabs.includes(actionAreas[value]) && (value !== "shifts" || !limitedRole)))) {
+      return respond({ error: "Confira as permissões de adicionar nas abas selecionadas." }, 400);
+    }
+    const attrs = { name, role, base_id: baseId, portal_tabs: tabs === undefined ? [] : [...new Set(tabs)],
+      tabs_configured: tabs !== undefined, ...(actions === undefined ? {} : { portal_actions:[...new Set(actions)] }) };
     if (action === "update") {
       const { data, error } = await admin.from("profiles").update(attrs).eq("id", id).in("role", roles).select(profileFields).single();
       if (error) throw error;

@@ -613,18 +613,22 @@ function openMediaDialog(item, url) {
   image.alt = item.title;
   mediaDialog.showModal();
 }
+async function listPortalMaterials() {
+  const results = await Promise.allSettled([window.ManualStore?.list(),window.PortalPublications?.list()]);
+  return results.flatMap(result => result.status === "fulfilled" && Array.isArray(result.value) ? result.value : []);
+}
 async function renderMediaPages() {
   mediaPageUrls.forEach((url) => URL.revokeObjectURL(url));
   mediaPageUrls = [];
   let items = [];
-  try { items = window.ManualStore ? await window.ManualStore.list() : []; } catch (_) { items = []; }
+  items = await listPortalMaterials();
   const renderCategory = (category, galleryId, emptyId) => {
     const categoryItems = items.filter((item) => item.category === category).sort((a, b) => b.createdAt - a.createdAt);
     const gallery = document.getElementById(galleryId);
     const empty = document.getElementById(emptyId);
     gallery.innerHTML = categoryItems.map((item) => {
-      const url = URL.createObjectURL(item.file);
-      mediaPageUrls.push(url);
+      const url = item.url || URL.createObjectURL(item.file);
+      if (!item.url) mediaPageUrls.push(url);
       const date = item.createdAt ? new Intl.DateTimeFormat("pt-BR", { dateStyle: "medium" }).format(new Date(item.createdAt)) : "";
       return `<article class="media-card"><button type="button" data-open-media="${item.id}"><img src="${url}" alt="${escapeHtml(item.title)}" /></button><div><span>${category === "risk-map" ? "MAPA DE RISCO" : "NOVIDADE"}${date ? ` · ${date}` : ""}</span><h3>${escapeHtml(item.title)}</h3>${item.description ? `<p>${escapeHtml(item.description)}</p>` : ""}<button class="media-view-button" type="button" data-open-media="${item.id}">Ampliar imagem ${icon("arrow")}</button></div></article>`;
     }).join("");
@@ -698,7 +702,7 @@ function storedManualButtons(items) {
 async function renderManuals() {
   const term = document.getElementById("manualSearch").value.trim().toLocaleLowerCase("pt-BR");
   let stored = [];
-  try { stored = window.ManualStore ? await window.ManualStore.list() : []; } catch (_) { stored = []; }
+  stored = await listPortalMaterials();
   const catalog = technologies.filter((tech) => !Array.isArray(tech.choices));
   const filtered = catalog.filter((tech) => [tech.name, tech.kind, tech.summary].join(" ").toLocaleLowerCase("pt-BR").includes(term));
   manualGrid.innerHTML = filtered.map((tech) => {
@@ -706,8 +710,26 @@ async function renderManuals() {
     const manual = imported ? null : manuals.find((item) => item.id === keyboardManualMap[tech.id]);
     const uploaded = stored.filter((item) => item.category === "keyboard" && (item.technology === tech.id || (item.technology === "sascar" && tech.id.startsWith("sascar"))));
     const available = Boolean(imported || manual || uploaded.length);
-    return `<article class="manual-card technology-manual-card"><div class="manual-thumb"><img loading="lazy" src="${keyboardImageMap[tech.id] || tech.photo}" alt="Teclado ${escapeHtml(tech.name)}" /></div><div class="manual-copy"><div class="manual-meta"><span>Manual de teclado</span><span>${available ? `${uploaded.length + (imported || manual ? 1 : 0)} arquivo(s)` : "Aguardando arquivo"}</span></div><h3>${escapeHtml(tech.name)}</h3><p>${imported ? escapeHtml(imported.title) : manual ? escapeHtml(manual.description) : "Manuais e orientações do teclado desta tecnologia."}</p><div class="manual-tags"><span>${escapeHtml(tech.kind)}</span><span>${available ? "Disponível" : "Sem manual cadastrado"}</span></div>${imported ? `<button class="manual-open" type="button" data-imported-manual="${imported.id}">Abrir manual atualizado ${icon("arrow")}</button>` : manual ? `<button class="manual-open" type="button" data-keyboard-manual="${manual.id}">Abrir manual original ${icon("arrow")}</button>` : ""}${storedManualButtons(uploaded)}</div></article>`;
+    return `<article class="manual-card technology-manual-card"><div class="manual-thumb"><img loading="lazy" src="${keyboardImageMap[tech.id] || tech.photo}" alt="Teclado ${escapeHtml(tech.name)}" /></div><div class="manual-copy"><div class="manual-meta"><span>Manual de teclado</span><span>${available ? `${uploaded.length + (imported || manual ? 1 : 0)} arquivo(s)` : "Aguardando arquivo"}</span></div><h3>${escapeHtml(tech.name)}</h3><p>${imported ? escapeHtml(imported.title) : manual ? escapeHtml(manual.description) : "Manuais e orientações do teclado desta tecnologia."}</p><div class="manual-tags"><span>${escapeHtml(tech.kind)}</span><span>${available ? "Disponível" : "Sem manual cadastrado"}</span></div>${imported ? `<button class="manual-open" type="button" data-imported-manual="${imported.id}">Abrir manual atualizado ${icon("arrow")}</button>` : manual ? `<button class="manual-open" type="button" data-keyboard-manual="${manual.id}">Abrir manual original ${icon("arrow")}</button>` : ""}${storedManualButtons(uploaded)}${available ? `<div data-card-pdf="${tech.id}"></div>` : ""}</div></article>`;
   }).join("");
+  for (const tech of filtered) {
+    const target = manualGrid.querySelector('[data-card-pdf="' + tech.id + '"]');
+    if (!target) continue;
+    const imported = importedKeyboardManual(tech.id);
+    const legacy = manuals.find(item => item.id === keyboardManualMap[tech.id]);
+    const uploaded = stored.filter(item => item.category === "keyboard" && (item.technology === tech.id || (item.technology === "sascar" && tech.id.startsWith("sascar"))));
+    if (imported) addManualPdfActions({...imported,imported:true},"",target);
+    else if (legacy) addManualPdfActions({...legacy,pages:Number.parseInt(legacy.pages,10)},"",target);
+    for (const item of uploaded) {
+      if (!item.url && item.mime !== "application/pdf" && !/\.pdf$/i.test(item.fileName || "")) continue;
+      const group = document.createElement("div");
+      const label = document.createElement("small");
+      label.textContent = item.title;
+      group.append(label);
+      target.append(group);
+      addManualPdfActions(item,item.url || item.file,group);
+    }
+  }
   document.getElementById("manualEmpty").hidden = filtered.length > 0;
   manualGrid.querySelectorAll("[data-keyboard-manual]").forEach((button) => button.addEventListener("click", () => openManual(button.dataset.keyboardManual)));
   manualGrid.querySelectorAll("[data-imported-manual]").forEach((button) => button.addEventListener("click", () => openImportedManual(button.dataset.importedManual)));
@@ -718,7 +740,7 @@ const technologyManualGrid = document.getElementById("technologyManualGrid");
 async function renderTechnologyManuals() {
   const term = document.getElementById("technologyManualSearch").value.trim().toLocaleLowerCase("pt-BR");
   let stored = [];
-  try { stored = window.ManualStore ? await window.ManualStore.list() : []; } catch (_) { stored = []; }
+  stored = await listPortalMaterials();
   const filtered = softwareTechnologies.filter((tech) => tech.name.toLocaleLowerCase("pt-BR").includes(term));
   technologyManualGrid.innerHTML = filtered.map((tech) => {
     const imported = importedTechnologyManual(tech.id);
@@ -757,15 +779,15 @@ document.getElementById("technologyManualSearch").addEventListener("input", rend
 
 const manualDialog = document.getElementById("manualDialog");
 async function openStoredManual(id) {
-  const item = await window.ManualStore.get(id);
+  const item = (await listPortalMaterials()).find(entry => entry.id === id);
   if (!item) return;
-  const objectUrl = URL.createObjectURL(item.file);
+  const objectUrl = item.url || URL.createObjectURL(item.file);
   const isPdf = item.mime === "application/pdf" || /\.pdf$/i.test(item.fileName || "");
   const labels = { keyboard: "Manual de teclado", technology: "Manual de tecnologia" };
   document.getElementById("dialogContent").innerHTML = `<div class="dialog-body stored-manual-dialog"><div class="dialog-head"><span class="section-kicker">${labels[item.category] || "Documento"}</span><h2>${escapeHtml(item.title)}</h2><p>${escapeHtml(item.technologyName || item.technology)}</p></div>${isPdf ? `<iframe src="${objectUrl}" title="${escapeHtml(item.title)}"></iframe>` : `<div class="stored-file-message"><b>Arquivo cadastrado</b><p>Use o botão abaixo para abrir ou baixar o documento.</p></div>`}<a class="primary-button" href="${objectUrl}" download="${escapeHtml(item.fileName || item.title)}">Baixar arquivo</a></div>`;
   manualDialog.showModal();
-  if (item.category === "keyboard" && isPdf) addManualPdfActions(item, objectUrl);
-  manualDialog.addEventListener("close", () => URL.revokeObjectURL(objectUrl), { once: true });
+  if (item.category === "keyboard" && isPdf) addManualPdfActions(item,item.url || item.file);
+  if (!item.url) manualDialog.addEventListener("close", () => URL.revokeObjectURL(objectUrl), { once: true });
 }
 const normalizeSearchText = (value = "") => String(value).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("pt-BR");
 const searchTokens = (value = "") => normalizeSearchText(value).replace(/[^a-z0-9]+/g, " ").trim().split(/\s+/).filter(Boolean);
@@ -937,11 +959,17 @@ async function keyboardProcedurePdf(source) {
   return new Blob([await pdf.save()], { type: "application/pdf" });
 }
 
-function addManualPdfActions(source, originalUrl = "") {
+function addManualPdfActions(source, original = "", target = document.querySelector("#dialogContent .dialog-body")) {
   const container = document.createElement("div");
-  container.className = "manual-reader-controls";
+  container.className = "manual-pdf-buttons";
   const actions = [
-    ["Gerar PDF do manual", source.title, () => originalUrl || keyboardManualPdf(source)],
+    ["Gerar PDF do manual", source.title, async () => {
+      if (typeof original !== "string") return original;
+      if (!original) return keyboardManualPdf(source);
+      const response = await fetch(original);
+      if (!response.ok) throw new Error("PDF indisponível.");
+      return response.blob();
+    }],
     ["Gerar manual de procedimentos", "Procedimentos Smart Risk - " + source.title, () => keyboardProcedurePdf(source)],
   ];
   for (const [label, filename, generate] of actions) {
@@ -966,7 +994,7 @@ function addManualPdfActions(source, originalUrl = "") {
     };
     container.append(button);
   }
-  document.querySelector("#dialogContent .dialog-body").append(container);
+  target.append(container);
 }
 
 function openPageManual(source, legacyManual = null) {
@@ -1332,30 +1360,26 @@ document.getElementById("chatForm").addEventListener("submit", async (event) => 
 document.getElementById("chatInput").addEventListener("keydown", (event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); document.getElementById("chatForm").requestSubmit(); } });
 document.querySelectorAll(".suggestions button").forEach((button) => button.addEventListener("click", () => { document.getElementById("chatInput").value = button.textContent; document.getElementById("chatForm").requestSubmit(); }));
 document.getElementById("clearChat")?.remove();
-document.getElementById("saveChatContext").addEventListener("click", async () => {
-  const userMessages = currentCosmoConversation.filter((message) => message.role === "user");
-  const assistantMessages = currentCosmoConversation.filter((message) => message.role === "assistant");
-  if (!userMessages.length || !assistantMessages.length) { showToast("Converse com o Cosmo antes de salvar o contexto."); return; }
-  const lastQuestion = userMessages.at(-1).text;
-  const lastAnswer = assistantMessages.at(-1).text;
-  const conversation = { id: crypto.randomUUID(), title: lastQuestion.slice(0, 70), createdAt: Date.now(), messages: currentCosmoConversation.slice() };
-  const saved = JSON.parse(localStorage.getItem("smartSavedCosmoConversations") || "[]");
-  saved.unshift(conversation);
-  localStorage.setItem("smartSavedCosmoConversations", JSON.stringify(saved));
-  const knowledge = JSON.parse(localStorage.getItem("smartKnowledge") || "[]");
-  const keywords = lastQuestion.toLocaleLowerCase("pt-BR").split(/[^a-záàâãéêíóôõúç0-9]+/i).filter((word) => word.length > 3).slice(0, 14);
-  knowledge.unshift({ id: conversation.id, title: `Conversa salva: ${lastQuestion.slice(0, 55)}`, category: "Conversa do operador", question: lastQuestion, answer: lastAnswer, keywords });
-  localStorage.setItem("smartKnowledge", JSON.stringify(knowledge));
-  if (window.SmartBackend?.configured) {
-    try {
-      await window.SmartBackend.saveKnowledge({ title: `Conversa salva: ${lastQuestion.slice(0, 55)}`, category: "Conversa do operador", question: lastQuestion, answer: lastAnswer, keywords });
-    } catch (error) {
-      console.error("Falha ao sincronizar contexto com o Supabase", error);
-      showToast("Conversa salva localmente, mas não foi sincronizada com o Supabase.");
-      return;
-    }
+document.getElementById("saveChatContext").addEventListener("click", async (event) => {
+  if (!window.SmartPortal?.canPublish("cosmo",window.SmartPortal.profile)) return;
+  const history = currentCosmoConversation.slice(-30);
+  const question = history.findLast(message => message.role === "user");
+  const answer = history.at(-1);
+  if (!question || answer?.role !== "assistant" || answer.text.startsWith("No momento não consigo")) {
+    showToast("Aguarde uma resposta do Cosmo antes de salvar a conversa.");
+    return;
   }
-  showToast("Conversa salva e adicionada ao contexto do Cosmo.");
+  const button = event.currentTarget;
+  button.disabled = true;
+  try {
+    const { error } = await window.SmartBackend.client.rpc("save_cosmo_context",{
+      conversation_title:question.text.slice(0,70),conversation_messages:history,last_question:question.text,last_answer:answer.text
+    });
+    if (error) throw error;
+    showToast("Conversa salva e adicionada ao contexto do Cosmo.");
+  } catch (error) {
+    showToast(error.message || "Não foi possível salvar a conversa.");
+  } finally { button.disabled = false; }
 });
 
 document.querySelectorAll("[data-static-media]").forEach((button) => button.addEventListener("click", () => {

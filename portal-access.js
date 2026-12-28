@@ -28,11 +28,12 @@
     { label:"Configurações", icon:"settings", items:[
       ops("bases","Bases e operações","map-risk","Cadastre e consulte bases."),
       ops("users","Configurações de usuários","users-manage","Crie acessos e gerencie permissões."),
-      { id:"content", label:"Conteúdo do portal", icon:"manual-operational", href:"admin.html#settings", description:"Gerencie manuais e materiais do portal." },
+
     ] },
   ];
   const cosmo = page("analista","Cosmo","cosmo","Converse com o assistente do portal.");
   const catalog = [...groups.flatMap(group => group.items), cosmo];
+  const actions = { keyboard:"manuais",technology:"manuais-tecnologia","risk-map":"mapa-risco",news:"novidades",cosmo:"analista",shifts:"bases" };
   const manager = (role) => ["admin","coordinator"].includes(role);
   const available = (id, role) => {
     if (id === "register") return role !== "supervisor";
@@ -48,6 +49,11 @@
     if (["register","history"].includes(id)) return profile.portal_tabs.includes(id);
     return true;
   };
+  function canPublish(area,profile) {
+    const tab = actions[area];
+    if (!profile || !tab || !permitted(tab,profile) || (area === "shifts" && !manager(profile.role))) return false;
+    return profile.portal_actions == null ? manager(profile.role) : profile.portal_actions.includes(area);
+  }
   const lineIcons = {
     handover: '<path d="M3 8h15m-4-4 4 4-4 4M21 16H6m4-4-4 4 4 4"/>',
     history: '<path d="M3 12a9 9 0 1 1 2.6 6.4M3 5v7h7m2-5v5l3 2"/>',
@@ -149,7 +155,7 @@
     document.body.classList.add("workspace-authenticated");
   }
   const current = backend?.configured ? backend.currentUser() : Promise.resolve(null);
-  window.SmartPortal = { current, groups, catalog, permitted, available, icon, roleLabels, profile:null };
+  window.SmartPortal = { current, groups, catalog, permitted, available, canPublish, actions, icon, roleLabels, profile:null };
   window.SmartPortal.ready = current.then(session => {
     if (!session) {
       const handover = document.querySelector(".guest-handover");
@@ -165,8 +171,8 @@
       location.replace(home.href);
       return session;
     }
-    if (document.body.matches("[data-admin-page]") && !permitted("content",profile)) {
-      location.replace(home.href);
+    if (document.body.matches("[data-admin-page]")) {
+      location.replace(permitted("bases",profile) || permitted("users",profile) ? "operacoes.html#settings" : home.href);
       return session;
     }
     if (document.body.matches("[data-public-portal]") && catalog.some(item => item.id === route()) && !permitted(route(),profile)) {

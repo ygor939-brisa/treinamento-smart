@@ -33,7 +33,7 @@ Deno.serve(async (req) => {
     let knowledge: { title: string; answer: string; keywords: string[] | null }[] = [];
     if (user) {
       const scoped = createClient(url, getPublishableKey(), { global: { headers: { Authorization: auth } } });
-      const { data } = await scoped.from("knowledge_entries").select("title,answer,keywords").limit(30);
+      const { data } = await scoped.from("knowledge_entries").select("title,answer,keywords").order("created_at",{ascending:false}).limit(100);
       knowledge = data || [];
     } else {
       const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ||
@@ -42,7 +42,15 @@ Deno.serve(async (req) => {
       if (error) throw new Error("Não foi possível verificar a quota pública.");
       if (!admitted) return Response.json({ error: "Limite temporário do Cosmo público." }, { status: 429, headers: cors });
     }
-    const context = (knowledge || []).map((item) => `${item.title} [${(item.keywords || []).join(", ")}]: ${item.answer}`).join("\n").slice(0, 14000);
+    const tokenize = (value: string) => value.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().match(/[a-z0-9]{4,}/g) || [];
+    const terms = new Set(tokenize(text).filter(term => !["como","qual","quais","para","sobre","esse","essa","quando","fazer","quero"].includes(term)));
+    const context = knowledge.map(item => {
+      const title = new Set(tokenize(item.title + " " + (item.keywords || []).join(" ")));
+      const body = new Set(tokenize(item.answer));
+      const score = [...terms].reduce((total,term) => total + (title.has(term) ? 3 : body.has(term) ? 1 : 0),0);
+      return {item,score};
+    }).filter(entry => entry.score > 0).sort((a,b) => b.score-a.score).slice(0,7)
+      .map(({item}) => item.title + ": " + item.answer).join("\n").slice(0,14000);
     const apiKey = Deno.env.get("NVIDIA_API_KEY");
     if (!apiKey) throw new Error("NVIDIA_API_KEY não configurada");
     const model = Deno.env.get("NVIDIA_MODEL") || "nvidia/nemotron-3.5-super-vl-120b-a12b";
