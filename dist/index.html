@@ -7,12 +7,13 @@
     <meta name="description" content="Treinamento Smart: procedimentos operacionais de rastreamento, teclados e desbloqueio sem sinal." />
     <title>Portal SmartTech</title>
     <link rel="icon" type="image/png" href="assets/smart-risk-logo.png" />
+  <link rel="stylesheet" href="portal-workspace.css?v=20261228" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="styles.css?v=20261213-sascar-v5" />
   </head>
-  <body>
+  <body data-public-portal>
     <svg class="svg-defs" aria-hidden="true">
       <symbol id="i-book" viewBox="0 0 24 24"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H11v17H6.5A2.5 2.5 0 0 0 4 22V5.5Zm16 0A2.5 2.5 0 0 0 17.5 3H13v17h4.5A2.5 2.5 0 0 1 20 22V5.5Z"/></symbol>
       <symbol id="i-keyboard" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="1"/><path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M6 13h.01M10 13h.01M14 13h.01M18 13h.01M7 16h10"/></symbol>
@@ -68,7 +69,7 @@
     <div class="menu-overlay" id="menuOverlay"></div>
     <nav class="main-nav" id="mainNav" aria-label="Navegação principal">
         <a href="#inicio" data-route="inicio" class="active"><svg class="nav-icon" aria-hidden="true"><use href="assets/icons/sprite.svg#home"></use></svg><span>Início</span></a>
-        <a class="logged-dashboard-nav" href="#painel" data-route="painel" hidden><svg class="nav-icon" aria-hidden="true"><use href="assets/icons/sprite.svg#tools"></use></svg><span>Painel</span></a>
+
         <a href="#manuais" data-route="manuais"><svg class="nav-icon" aria-hidden="true"><use href="assets/icons/sprite.svg#keyboard"></use></svg><span>Manuais de teclado</span></a>
         <a href="#manuais-tecnologia" data-route="manuais-tecnologia"><svg class="nav-icon" aria-hidden="true"><use href="assets/icons/sprite.svg#technology"></use></svg><span>Manuais de tecnologia</span></a>
         <a href="#desbloqueio" data-route="desbloqueio"><svg class="nav-icon" aria-hidden="true"><use href="assets/icons/sprite.svg#unlock"></use></svg><span>Desbloqueio sem sinal</span></a>
@@ -85,7 +86,7 @@
           </div>
         </div>
         <a href="#analista" data-route="analista"><svg class="nav-icon" aria-hidden="true"><use href="assets/icons/sprite.svg#cosmo"></use></svg><span>Cosmo</span></a>
-        <a href="operacoes.html"><span>Passagem de plantão</span></a>
+        <details class="nav-tools guest-handover"><summary class="nav-tools-toggle"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8h15m-4-4 4 4-4 4M21 16H6m4-4-4 4 4 4" fill="none" stroke="currentColor" stroke-width="1.7"/></svg><span>Passagem de plantão</span><i aria-hidden="true">⌄</i></summary><div class="nav-tools-menu"><a href="operacoes.html#register">Realizar passagem</a><a href="operacoes.html#received">Recebidas</a><a href="operacoes.html#history">Histórico</a></div></details>
         <a class="admin-config-nav" href="admin.html#settings" hidden><svg class="nav-icon" aria-hidden="true"><use href="assets/icons/sprite.svg#settings"></use></svg><span>Configurações</span></a>
         <a class="nav-admin-link lock-only-link" href="admin-login.html" aria-label="Entrar"><img src="assets/icons/svg/admin-lock.svg" alt="" /><span class="sr-only">Entrar</span></a>
     </nav>
@@ -113,11 +114,7 @@
         </div>
       </section>
 
-      <section class="page inner-page dashboard-page" id="painel" data-page="painel">
-        <div class="inner-hero"><div><span class="section-kicker light">Área autenticada</span><h1>Painel do usuário</h1></div><p>Acesse em um só lugar todas as telas disponíveis no portal.</p></div>
-        <div class="dashboard-intro"><span class="section-kicker">Acesso rápido</span><h2>Todas as áreas</h2><p>Escolha a tela que deseja abrir.</p></div>
-        <section class="logged-home-grid" id="loggedHomeGrid" aria-label="Todas as áreas do portal" hidden></section>
-      </section>
+
 
       <section class="page inner-page" id="manuais" data-page="manuais">
         <div class="inner-hero"><div><span class="section-kicker light">Biblioteca operacional</span><h1>Manuais de teclado</h1></div><p>Escolha a tecnologia para abrir o manual original do equipamento.</p></div>
@@ -255,11 +252,12 @@
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="supabase-config.js"></script>
-    <script src="supabase-client.js"></script>
+    <script src="supabase-client.js?v=20261228"></script>
+    <script src="portal-access.js?v=20261228"></script>
     <script src="assets/vendor/pdf-lib.min.js"></script>
     <script src="assets/training-library/js/manuals-data.js"></script>
     <script src="assets/manuals-imported/manuals-index.js"></script>
     <script src="manual-store.js"></script>
-  <script src="app.js?v=20261222-operations"></script>
+  <script src="app.js?v=20261228"></script>
   </body>
 </html>

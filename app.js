@@ -325,24 +325,15 @@ if (publicAdminLoggedIn) {
   });
 }
 
-const loggedHomeGrid = document.getElementById("loggedHomeGrid");
-if (publicUserLoggedIn && loggedHomeGrid) {
-  publicDashboardLinks.forEach((link) => { link.hidden = false; });
-  const homeAreas = [
-    ["manuais", "manual-operational", "Manuais de teclado"], ["manuais-tecnologia", "technology", "Manuais de tecnologia"],
-    ["desbloqueio", "unlock-operational", "Desbloqueio sem sinal"], ["ferramenta-vgeo", "vgeo-map", "VGeo · DNIT"],
-    ["ferramenta-nc-maker", "nc-communication", "NC Maker"], ["ferramenta-sinal", "vehicle-alert", "SINAL · PRF"],
-    ["mapa-risco", "map-risk", "Mapa de risco"], ["novidades", "news", "Novidades"],
-    ["codigo-fonetico", "phonetic-code", "Código fonético"], ["sugestoes", "suggestion", "Sugestões"],
-    ["analista", "cosmo-assistant", "Cosmo"]
-  ];
-  loggedHomeGrid.hidden = false;
-  loggedHomeGrid.innerHTML = homeAreas.map(([route, image, label]) => `<button type="button" data-home-route="${route}"><img src="assets/icons/svg/${image}.svg" alt="" /><span>${label}</span><small>Abrir área →</small></button>`).join("") + (publicAdminLoggedIn ? `<a href="admin.html#settings"><img src="assets/icons/svg/admin-lock.svg" alt="" /><span>Configurações</span><small>Gerenciar portal →</small></a>` : "");
-  loggedHomeGrid.querySelectorAll("[data-home-route]").forEach((button) => button.addEventListener("click", () => navigate(button.dataset.homeRoute)));
-}
+
 
 function navigate(route, updateHash = true) {
-  if (route === "painel" && !publicUserLoggedIn) route = "inicio";
+  const access = window.SmartPortal;
+  if (route === "painel") route = "inicio";
+  if (access?.profile && (route === "inicio" || (access.catalog.some(item => item.id === route) && !access.permitted(route,access.profile)))) {
+    location.assign("operacoes.html#inicio");
+    return;
+  }
   const page = document.querySelector(`[data-page="${route}"]`);
   if (!page) return;
   if (route !== currentRoute) { previousRoute = currentRoute; currentRoute = route; }
@@ -356,6 +347,7 @@ function navigate(route, updateHash = true) {
   navTools?.classList.remove("open");
   navToolsToggle?.setAttribute("aria-expanded", "false");
   if (updateHash) history.replaceState(null, "", `#${route}`);
+  dispatchEvent(new Event("portal-route"));
   window.scrollTo({ top: 0, behavior: "smooth" });
   const titles = { inicio: "Treinamento Smart", painel: "Painel do usuário", manuais: "Manuais de teclado", "manuais-tecnologia": "Manuais de tecnologia", desbloqueio: "Desbloqueio sem sinal", "ferramenta-vgeo": "VGeo", "ferramenta-nc-maker": "NC Maker", "ferramenta-sinal": "SINAL · PRF", "mapa-risco": "Mapa de risco", novidades: "Novidades", "codigo-fonetico": "Código fonético", sugestoes: "Sugestões", analista: "Cosmo", admin: "Área ADM" };
   document.title = route === "inicio" ? "Portal SmartTech" : `${titles[route] || "Início"} | Portal SmartTech`;

@@ -13,14 +13,17 @@
   };
 
   async function profileFor(userId) {
-    const { data, error } = await requireClient().from("profiles").select("id,name,email,role,created_at").eq("id", userId).single();
+    const { data, error } = await requireClient().from("profiles").select("id,name,email,role,created_at,base_id,portal_tabs,tabs_configured").eq("id", userId).single();
     if (error) throw error;
     return data;
   }
 
   async function invoke(name, body) {
     const { data, error } = await requireClient().functions.invoke(name, { body });
-    if (error) throw error;
+    if (error) {
+      const details = await error.context?.json?.().catch(() => null);
+      throw typeof details?.error === "string" ? new Error(details.error) : error;
+    }
     return data;
   }
 

@@ -32,14 +32,10 @@ if (loginForm) {
         const currentUser = { name: profile.name, email: profile.email, role: profile.role };
         localStorage.setItem(CURRENT_USER_KEY, JSON.stringify(currentUser));
         document.getElementById("loginError").hidden = true;
-        if (profile.role === "admin") {
-          localStorage.setItem(ADMIN_SESSION_KEY, "true");
-          window.location.href = "admin.html#settings";
-        } else {
-          localStorage.removeItem(ADMIN_SESSION_KEY);
-          localStorage.removeItem("smartCoordinatorAuthenticatedV1");
-          window.location.href = "operacoes.html";
-        }
+        if (profile.role === "admin") localStorage.setItem(ADMIN_SESSION_KEY, "true");
+        else localStorage.removeItem(ADMIN_SESSION_KEY);
+        localStorage.removeItem("smartCoordinatorAuthenticatedV1");
+        window.location.href = "operacoes.html#inicio";
       } catch (error) {
         console.error(error);
         const loginError = document.getElementById("loginError");
@@ -118,6 +114,9 @@ if (document.body.hasAttribute("data-admin-page")) {
     document.querySelectorAll("[data-settings-tab]").forEach((item) => item.classList.toggle("active", item === button));
     document.querySelectorAll("[data-settings-panel]").forEach((panel) => panel.classList.toggle("active", panel.dataset.settingsPanel === button.dataset.settingsTab));
   }));
+
+  const requestedSection = new URLSearchParams(location.search).get("section");
+  if (requestedSection) [...document.querySelectorAll("[data-settings-tab]")].find(button => button.dataset.settingsTab === requestedSection)?.click();
 
   const renderCosmoContexts = () => {
     const items = JSON.parse(localStorage.getItem("smartKnowledge") || "[]");
@@ -301,36 +300,7 @@ if (document.body.hasAttribute("data-admin-page")) {
       }
     }));
   };
-  document.getElementById("adminUserForm")?.addEventListener("submit", async (event) => {
-    event.preventDefault();
-    const email = document.getElementById("adminUserEmail").value.trim().toLowerCase();
-    if (window.SmartBackend?.configured) {
-      try {
-        await window.SmartBackend.createUser({
-          name: document.getElementById("adminUserName").value.trim(),
-          email,
-          password: document.getElementById("adminUserPassword").value,
-          role: document.getElementById("adminUserRole").value,
-        });
-        event.target.reset();
-        await renderAdminUsers();
-        showAdminToast("Usuário criado com sucesso.");
-      } catch (error) {
-        console.error(error);
-        showAdminToast(error?.message || "Não foi possível criar o usuário.");
-      }
-      return;
-    }
-    const users = JSON.parse(localStorage.getItem(USERS_KEY) || "[]");
-    if (email === ADMIN_LOGIN || users.some((user) => user.email === email)) { showAdminToast("Já existe um usuário com este e-mail."); return; }
-    const password = document.getElementById("adminUserPassword").value;
-    const passwordHash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(password)).then((buffer) => [...new Uint8Array(buffer)].map((byte) => byte.toString(16).padStart(2, "0")).join(""));
-    users.unshift({ id: crypto.randomUUID(), name: document.getElementById("adminUserName").value.trim(), email, role: document.getElementById("adminUserRole").value, passwordHash, createdAt: new Date().toISOString() });
-    localStorage.setItem(USERS_KEY, JSON.stringify(users));
-    event.target.reset();
-    renderAdminUsers();
-    showAdminToast("Usuário criado com sucesso.");
-  });
+
 
   const renderAdminSuggestions = async () => {
     const suggestions = window.SmartBackend?.configured
