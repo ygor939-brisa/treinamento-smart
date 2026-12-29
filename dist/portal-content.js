@@ -15,16 +15,15 @@
     if (!backend?.configured) return Promise.resolve([]);
     if (!cache) cache = (async () => {
       const records = result(await backend.client.from("portal_publications")
-.select("id,category,title,description,technology,object_path,created_at,document_kind").order("created_at",{ascending:false}));
+.select("id,category,title,description,technology,object_path,created_at,document_kind,legacy_key,retired").order("created_at",{ascending:false}));
       return records.map(item => ({...item,createdAt:Date.parse(item.created_at),
         mime:["keyboard","technology","unlock"].includes(item.category) ? "application/pdf" : "",
-        fileName:item.object_path.split("/").at(-1),
-        url:backend.client.storage.from(bucket).getPublicUrl(item.object_path).data.publicUrl}));
+        fileName:item.object_path?.split("/").at(-1),
+        url:item.object_path ? backend.client.storage.from(bucket).getPublicUrl(item.object_path).data.publicUrl : null}));
     })().catch(error => { cache = null; throw error; });
     return cache;
   }
-  async function addPublic(area,data,userId) {
-    const file = data.get("file");
+  async function uploadFile(area,file,userId) {
     const ext = {"application/pdf":"pdf","image/png":"png","image/jpeg":"jpg","image/webp":"webp"}[file?.type];
     const acceptable = specs[area].pdf ? ext === "pdf" : ext && ext !== "pdf";
     if (!file?.size || !acceptable || file.size > 25 * 1024 * 1024) throw new Error("Escolha um arquivo do formato indicado de até 25 MB.");
@@ -32,6 +31,11 @@
     const path = [area,userId,crypto.randomUUID() + "." + ext].join("/");
     const storage = backend.client.storage.from(bucket);
     result(await storage.upload(path,file,{contentType:file.type,upsert:false}));
+    return path;
+  }
+  async function addPublic(area,data,userId) {
+    const path=await uploadFile(area,data.get("file"),userId);
+    const storage=backend.client.storage.from(bucket);
     try {
       result(await backend.client.from("portal_publications").insert({
         category:area,title:data.get("title").trim(),description:data.get("description").trim(),
@@ -128,10 +132,30 @@
       button.onclick=()=>openStoredManual(item.id);section.append(button);
     }
   }
+  async function saveManual(item, values, file) {
+    const session = await window.SmartPortal.ready;
+    const hasNew = Boolean(file?.size);
+    const storage = backend.client.storage.from(bucket);
+    const path = hasNew ? await uploadFile(item.category,file,session.user.id) : item.object_path || null;
+    try {
+      if (item.legacy_key) {
+        const attrs = {category:item.category,technology:item.technology,document_kind:item.document_kind,
+          legacy_key:item.legacy_key,title:item.title,description:item.description || "",...values,object_path:path};
+        const table=backend.client.from("portal_publications");
+        result(await (item.publication_id ? table.update({...values,object_path:path}).eq("id",item.publication_id) : table.insert(attrs)).select("id").single());
+      } else {
+        result(await backend.client.from("portal_publications").update({...values,object_path:path}).eq("id",item.id).select("id").single());
+      }
+    } catch(error) {
+      if (hasNew) await storage.remove([path]);
+      throw error;
+    }
+    if (item.object_path && item.object_path!==path) await storage.remove([item.object_path]);
+  }
   async function showLibrary(area,target) {
     const context=area==="cosmo";
     const items=context ? result(await backend.client.from("knowledge_entries").select("id,title,answer,category").order("created_at",{ascending:false}).limit(100)) :
-      (await list()).filter(item=>item.category===area);
+      (await listPortalMaterials()).filter(item=>item.category===area);
     target.replaceChildren();
     if(!items.length) target.append(document.createTextNode("Nenhum material cadastrado."));
     for(const item of items){
@@ -147,15 +171,41 @@
             const name=document.createElement("input");name.value=item.title;name.required=true;name.setAttribute("aria-label","Título");
             const description=document.createElement("textarea");description.value=context?item.answer:item.description;description.setAttribute("aria-label",context?"Contexto":"Descrição");
             const submit=document.createElement("button");submit.textContent="Salvar alterações";
-            form.append(name,description,submit);row.append(form);name.focus();
+            const replace=document.createElement("input");
+            replace.type="file";replace.accept="application/pdf";replace.setAttribute("aria-label","PDF de substituição (opcional)");
+            form.append(name,description);
+            if (!context && specs[area].pdf) {
+              const label=document.createElement("label");
+              label.textContent="Substituir por outro PDF (opcional)";
+              label.append(replace);form.append(label);
+            }
+            form.append(submit);row.append(form);name.focus();
             form.onsubmit=async event=>{
               event.preventDefault();submit.disabled=true;
-              try { result(await backend.client.from(table).update({title:name.value.trim(),[context?"answer":"description"]:description.value.trim()}).eq("id",item.id).select("id").single());await refreshLibrary(area,target); }
+              try {
+                const values={title:name.value.trim(),[context?"answer":"description"]:description.value.trim()};
+                if (!context && specs[area].pdf && (item.legacy_key || item.object_path)) {
+                  await saveManual(item,values,replace.files[0]);
+                } else if (!context && item.file) {
+                  const file=replace.files[0];
+                  if(file && (file.type!=="application/pdf" || await file.slice(0,5).text()!=="%PDF-")) throw new Error("Selecione um PDF válido.");
+                  await window.ManualStore.add({...item,...values,...(file?{file,mime:file.type,fileName:file.name}:{})});
+                } else result(await backend.client.from(table).update(values).eq("id",item.id).select("id").single());
+                await refreshLibrary(area,target);
+              }
               catch(error){showToast(error.message);submit.disabled=false;}
             };
           } else if(confirm("Excluir este material da biblioteca?")) {
             try {
-              result(await backend.client.from(table).delete().eq("id",item.id).select("id").single());
+              if (item.legacy_key) {
+                const registry=backend.client.from(table);
+                const changes={object_path:null,retired:true};
+                result(await (item.publication_id ? registry.update(changes).eq("id",item.publication_id) : registry.insert({
+                  ...changes,legacy_key:item.legacy_key,category:item.category,technology:item.technology,document_kind:item.document_kind,
+                  title:item.title,description:item.description || ""
+                })).select("id").single());
+              } else if (!context && item.file) await window.ManualStore.remove(item.id);
+              else result(await backend.client.from(table).delete().eq("id",item.id).select("id").single());
               if (!context && item.object_path) await backend.client.storage.from(bucket).remove([item.object_path]);
               await refreshLibrary(area,target);
             }
@@ -200,7 +250,7 @@
       '<label>' + (context ? 'Manual (opcional)' : 'Arquivo') + '<input type="file" name="file" accept="' +
 (context ? "application/pdf,.txt,.md,.csv,.json,.docx,.xlsx,.pptx,image/png,image/jpeg,image/webp" : spec.pdf ? "application/pdf" : "image/png,image/jpeg,image/webp") + '"' + (context ? "" : " required") + ' /></label><p role="status" class="ops-status"></p><button type="submit">Salvar</button>';
     if (form.elements.technology) {
-      const choices = area === "keyboard" ? technologies.filter(tech => !tech.choices) : softwareTechnologies;
+      const choices = area === "keyboard" ? keyboardCatalog() : area === "unlock" ? technologies.filter(tech=>!tech.choices) : softwareTechnologies;
       form.elements.technology.replaceChildren(...choices.map(tech => new Option(tech.name,tech.id)));
     }
     const library=document.createElement("div");library.className="ops-list";

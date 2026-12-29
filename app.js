@@ -615,8 +615,17 @@ function openMediaDialog(item, url) {
   mediaDialog.showModal();
 }
 async function listPortalMaterials() {
-  const results = await Promise.allSettled([window.ManualStore?.list(),window.PortalPublications?.list()]);
-  return results.flatMap(result => result.status === "fulfilled" && Array.isArray(result.value) ? result.value : []);
+  const [local,cloud] = await Promise.allSettled([window.ManualStore?.list(),window.PortalPublications?.list()]);
+  const records = cloud.status === "fulfilled" ? cloud.value || [] : [];
+  const overrides = new Map(records.filter(item=>item.legacy_key).map(item=>[item.legacy_key,item]));
+  const builtins = cloud.status === "fulfilled" ? builtinManuals().flatMap(original=>{
+    const record=overrides.get(original.legacy_key);
+    if(record?.retired) return [];
+    if(!record) return [original];
+    return [{...original,...record,id:original.id,publication_id:record.id,
+      ...(record.url ? {pageText:[],procedureSteps:null} : {})}];
+  }) : [];
+  return [...builtins,...records.filter(item=>!item.legacy_key),...(local.status==="fulfilled"?local.value||[]:[])];
 }
 async function renderMediaPages() {
   mediaPageUrls.forEach((url) => URL.revokeObjectURL(url));
@@ -696,102 +705,68 @@ const softwareTechnologies = [
   { id: "sascar", name: "SASCAR", logo: "assets/systems/sascar.png" },
   { id: "positron", name: "POSITRON", logo: "assets/systems/positron.png" },
   { id: "autotrac", name: "AUTOTRAC", logo: "assets/systems/autotrac.png" },
+  { id: "gestao-riscos", name: "Sistema de Gestão de Riscos", logo: "assets/smart-risk-logo.png" },
+  { id: "site-gsm", name: "Site GSM", logo: "assets/smart-risk-logo.png" },
 ];
-function storedManualButtons(items) {
-  return items.map((item) => `<button class="stored-manual-link" type="button" data-stored-manual="${item.id}">${escapeHtml(item.title)} ${icon("arrow")}</button>`).join("");
+function keyboardCatalog() {
+  return [...technologies.filter(tech=>!tech.choices), {id:"guia-motorista",name:"Guia do Motorista",photo:"assets/smart-risk-logo.png"}];
 }
-async function renderManuals() {
-  const term = document.getElementById("manualSearch").value.trim().toLocaleLowerCase("pt-BR");
-  let stored = [];
-  stored = await listPortalMaterials();
-  const catalog = technologies.filter((tech) => !Array.isArray(tech.choices));
-  const filtered = catalog.filter((tech) => [tech.name, tech.kind, tech.summary].join(" ").toLocaleLowerCase("pt-BR").includes(term));
-  manualGrid.innerHTML = filtered.map((tech) => {
-    const imported = importedKeyboardManual(tech.id);
-    const manual = imported ? null : manuals.find((item) => item.id === keyboardManualMap[tech.id]);
-    const uploaded = stored.filter((item) => item.category === "keyboard" && (item.technology === tech.id || (item.technology === "sascar" && tech.id.startsWith("sascar"))));
-    const available = Boolean(imported || manual || uploaded.length);
-    return `<article class="manual-card technology-manual-card"><div class="manual-thumb"><img loading="lazy" src="${keyboardImageMap[tech.id] || tech.photo}" alt="Teclado ${escapeHtml(tech.name)}" /></div><div class="manual-copy"><div class="manual-meta"><span>Manual de teclado</span><span>${available ? `${uploaded.length + (imported || manual ? 1 : 0)} arquivo(s)` : "Aguardando arquivo"}</span></div><h3>${escapeHtml(tech.name)}</h3><p>${imported ? escapeHtml(imported.title) : manual ? escapeHtml(manual.description) : "Manuais e orientações do teclado desta tecnologia."}</p><div class="manual-tags"><span>${escapeHtml(tech.kind)}</span><span>${available ? "Disponível" : "Sem manual cadastrado"}</span></div>${imported ? `<button class="manual-open" type="button" data-imported-manual="${imported.id}">Abrir manual atualizado ${icon("arrow")}</button>` : manual ? `<button class="manual-open" type="button" data-keyboard-manual="${manual.id}">Abrir manual original ${icon("arrow")}</button>` : ""}${storedManualButtons(uploaded)}${available || ["positron","omnilink"].includes(tech.id) ? `<div data-card-pdf="${tech.id}"></div>` : ""}</div></article>`;
-  }).join("");
-  for (const tech of filtered) {
-    const target = manualGrid.querySelector('[data-card-pdf="' + tech.id + '"]');
-    if (!target) continue;
-    const procedures = {
+const technologyManualGrid = document.getElementById("technologyManualGrid");
+const procedures = {
       positron:[["Envio de macros","Use a macro correspondente à etapa, como início, carga, parada, descarga ou fim de viagem."],["Aguarde o processamento","Quando a macro depender de ação da Central, acompanhe o retorno no teclado e aguarde de 5 a 10 minutos antes de qualquer novo acionamento."],["Acompanhe o retorno","Confira a liberação de viagem, os alertas e as orientações antes de seguir."]],
       omnilink:[["Mensagens formatadas","Envie as macros por mensagens formatadas. No início, selecione Início Smart e aguarde a liberação nas mensagens recebidas."],["Paradas","Confirme a autorização da Central antes de abrir portas e consulte o procedimento vigente para o baú."],["Saída e fim","Aguarde a indicação Em trânsito para movimentar o veículo. Ao finalizar a viagem, acompanhe o retorno da Central."]],
     };
-    if (procedures[tech.id]) {
-      const button=document.createElement("button");
-      button.className="stored-manual-link";button.type="button";button.textContent="Gerar PDF de procedimentos Smart Risk";
-      button.onclick=async()=>{
-        button.disabled=true;
-        try {
-          const file=await keyboardProcedurePdf({title:tech.name,procedureSteps:procedures[tech.id]});
-          const url=URL.createObjectURL(file),link=document.createElement("a");
-          link.href=url;link.download="Procedimentos - "+tech.name+".pdf";link.click();setTimeout(()=>URL.revokeObjectURL(url),30000);
-        } catch(error) { showToast("Não foi possível gerar o guia."); } finally { button.disabled=false; }
-      };
-      target.append(button);
-    }
-    const imported = importedKeyboardManual(tech.id);
-    const legacy = manuals.find(item => item.id === keyboardManualMap[tech.id]);
-    const uploaded = stored.filter(item => item.category === "keyboard" && (item.technology === tech.id || (item.technology === "sascar" && tech.id.startsWith("sascar"))));
-    if (imported) addManualPdfActions({...imported,imported:true},"",target);
-    else if (legacy) addManualPdfActions({...legacy,pages:Number.parseInt(legacy.pages,10)},"",target);
-    for (const item of uploaded) {
-      if (!item.url && item.mime !== "application/pdf" && !/\.pdf$/i.test(item.fileName || "")) continue;
-      const group = document.createElement("div");
-      const label = document.createElement("small");
-      label.textContent = item.title;
-      group.append(label);
-      target.append(group);
-      addManualPdfActions(item,item.url || item.file,group);
-    }
-  }
-  document.getElementById("manualEmpty").hidden = filtered.length > 0;
-  manualGrid.querySelectorAll("[data-keyboard-manual]").forEach((button) => button.addEventListener("click", () => openManual(button.dataset.keyboardManual)));
-  manualGrid.querySelectorAll("[data-imported-manual]").forEach((button) => button.addEventListener("click", () => openImportedManual(button.dataset.importedManual)));
-  manualGrid.querySelectorAll("[data-stored-manual]").forEach((button) => button.addEventListener("click", () => openStoredManual(button.dataset.storedManual)));
-}
-
-const technologyManualGrid = document.getElementById("technologyManualGrid");
-async function renderTechnologyManuals() {
-  const term = document.getElementById("technologyManualSearch").value.trim().toLocaleLowerCase("pt-BR");
-  let stored = [];
-  stored = await listPortalMaterials();
-  const filtered = softwareTechnologies.filter((tech) => tech.name.toLocaleLowerCase("pt-BR").includes(term));
-  technologyManualGrid.innerHTML = filtered.map((tech) => {
-    const imported = importedTechnologyManual(tech.id);
-    const uploaded = stored.filter((item) => item.category === "technology" && item.technology === tech.id);
-    const count = uploaded.length + (imported ? 1 : 0);
-    return `<article class="manual-card software-manual-card"><div class="manual-thumb"><img class="system-logo" loading="lazy" src="${tech.logo}" alt="Logo ${escapeHtml(tech.name)}" /></div><div class="manual-copy"><div class="manual-meta"><span>Software da tecnologia</span><span>${count ? `${count} arquivo(s)` : "Nenhum manual cadastrado"}</span></div><h3>${escapeHtml(tech.name)}</h3><p>${count ? "Selecione abaixo o manual que deseja consultar." : "Esta área está pronta para receber os manuais do software pela Área ADM."}</p>${imported ? `<button class="manual-open" type="button" data-imported-manual="${imported.id}">Abrir manual atualizado ${icon("arrow")}</button>` : ""}${uploaded.length ? storedManualButtons(uploaded) : !imported ? `<div class="manual-awaiting-label">Aguardando inclusão pelo administrador</div>` : ""}</div></article>`;
-  }).join("");
-  document.getElementById("technologyManualEmpty").hidden = filtered.length > 0;
-  technologyManualGrid.querySelectorAll("[data-stored-manual]").forEach((button) => button.addEventListener("click", () => openStoredManual(button.dataset.storedManual)));
-  technologyManualGrid.querySelectorAll("[data-imported-manual]").forEach((button) => button.addEventListener("click", () => openImportedManual(button.dataset.importedManual)));
-}
-
-function openTechnologyManual(techId) {
-  const tech = technologies.find((item) => item.id === techId);
-  if (!tech) return;
-  let mode = "complete";
-  let page = 0;
-  const draw = () => {
-    const current = tech.steps[page] || tech.steps[0];
-    const keyboardManual = manuals.find((manual) => manual.id === keyboardManualMap[tech.id]);
-    let body = "";
-    if (mode === "complete") body = `<div class="tech-manual-reader"><div class="tech-manual-image">${current?.[2] ? `<img src="${current[2]}" alt="Imagem real da etapa ${page + 1}" />` : `<span>Sem imagem nesta etapa</span>`}</div><article><h3>Etapa ${page + 1}</h3><p>${escapeHtml(current?.[1] || "")}</p><div class="manual-reader-controls"><button type="button" id="techManualPrev" ${page === 0 ? "disabled" : ""}>← Anterior</button><strong>${page + 1} / ${tech.steps.length}</strong><button type="button" id="techManualNext" ${page === tech.steps.length - 1 ? "disabled" : ""}>Próxima →</button></div></article></div>`;
-    if (mode === "essential") body = `<div class="essential-list">${tech.steps.slice(0,8).map((step, index) => `<article><span>${String(index + 1).padStart(2,"0")}</span><div><b>${escapeHtml(step[0])}</b><p>${escapeHtml(step[1])}</p></div></article>`).join("")}</div>`;
-    if (mode === "keyboard") body = keyboardManual ? `<div class="keyboard-manual-entry"><img src="assets/manuals/${keyboardManual.id}/page-01.png" alt="Capa do ${escapeHtml(keyboardManual.title)}" /><div><span class="section-kicker">Manual do teclado</span><h3>${escapeHtml(keyboardManual.title)}</h3><p>${escapeHtml(keyboardManual.description)}</p><div class="keyboard-manual-actions"><button class="primary-button" id="openKeyboardManual" type="button">Abrir manual original</button></div></div></div>` : `<div class="manual-awaiting"><b>Manual do teclado aguardando inclusão</b><p>Esta área receberá o manual atualizado quando ele for incluído pela administração.</p></div>`;
-    document.getElementById("dialogContent").innerHTML = `<div class="dialog-body"><div class="dialog-head"><span class="section-kicker">Biblioteca por tecnologia</span><h2>${escapeHtml(tech.name)}</h2><p>${escapeHtml(tech.summary)}</p></div><nav class="technology-manual-tabs"><button class="${mode === "complete" ? "active" : ""}" data-tech-mode="complete">Manual completo</button><button class="${mode === "essential" ? "active" : ""}" data-tech-mode="essential">Assuntos principais</button><button class="${mode === "keyboard" ? "active" : ""}" data-tech-mode="keyboard">Manual do teclado</button></nav>${body}</div>`;
-    document.querySelectorAll("[data-tech-mode]").forEach((button) => button.addEventListener("click", () => { mode = button.dataset.techMode; draw(); }));
-    document.getElementById("techManualPrev")?.addEventListener("click", () => { page -= 1; draw(); });
-    document.getElementById("techManualNext")?.addEventListener("click", () => { page += 1; draw(); });
-    document.getElementById("openKeyboardManual")?.addEventListener("click", () => openManual(keyboardManual.id));
+function builtinManuals() {
+  const fromLegacy = item => ({...item, pages:Number.parseInt(item.pages,10), pageText:window.LEGACY_MANUAL_TEXT?.[item.id] || [], imported:false});
+  const entries = [];
+  const add = (category,technology,item,kind="manual") => {
+    const key = category+":"+technology+":"+kind;
+    entries.push({...item,source_id:item.id,id:"builtin-"+category+"-"+technology+"-"+kind,legacy_key:key,category,technology,document_kind:kind});
   };
-  draw();
-  manualDialog.showModal();
+  for (const tech of keyboardCatalog()) {
+    const original = importedKeyboardManual(tech.id);
+    const fallback = manuals.find(item=>item.id===(keyboardManualMap[tech.id] || tech.id));
+    if(original) add("keyboard",tech.id,{...original,imported:true});
+    else if(fallback) add("keyboard",tech.id,fromLegacy(fallback));
+    if(procedures[tech.id]) add("keyboard",tech.id,{title:"Procedimentos Smart Risk · "+tech.name,procedureSteps:procedures[tech.id]},"procedure");
+  }
+  for(const tech of softwareTechnologies) {
+    const original=importedTechnologyManual(tech.id);
+    const fallback=manuals.find(item=>item.type==="tecnologia" && item.id===tech.id);
+    if(original) add("technology",tech.id,{...original,imported:true});
+    else if(fallback) add("technology",tech.id,fromLegacy(fallback));
+  }
+  return entries;
 }
+async function renderManualCatalog(category, grid, search, emptyId) {
+  const items = await listPortalMaterials();
+  const term = document.getElementById(search).value.trim().toLocaleLowerCase("pt-BR");
+  const keyboard = category==="keyboard";
+  const catalog = keyboard ? keyboardCatalog() : softwareTechnologies;
+  const filtered = catalog.filter(tech=>[tech.name,...items.filter(item=>item.category===category && item.technology===tech.id).map(item=>item.title)].join(" ").toLocaleLowerCase("pt-BR").includes(term));
+  grid.replaceChildren();
+  for(const tech of filtered) {
+    const card=document.createElement("article");
+    card.className="manual-card "+(keyboard?"technology-manual-card":"software-manual-card");
+    card.innerHTML=`<div class="manual-thumb"><img loading="lazy" src="${keyboard ? keyboardImageMap[tech.id] || tech.photo : tech.logo}" alt="" /></div><div class="manual-copy"><div class="manual-meta"><span>${keyboard?"Manual de teclado":"Manual de tecnologia"}</span></div><h3>${escapeHtml(tech.name)}</h3></div>`;
+    const copy=card.querySelector(".manual-copy");
+    const matches=items.filter(item=>item.category===category && (item.technology===tech.id || (keyboard && item.technology==="sascar" && tech.id.startsWith("sascar"))));
+    if(!matches.length) copy.append(document.createTextNode("Sem manual cadastrado"));
+    for(const item of matches) {
+      const group=document.createElement("div");
+      const open=document.createElement("button");
+      open.type="button";open.className="stored-manual-link";open.textContent=item.title;open.onclick=()=>openStoredManual(item.id);
+      group.append(open);
+      if(keyboard && (item.legacy_key || item.mime==="application/pdf" || /\.pdf$/i.test(item.fileName || ""))) addManualPdfActions(item,item.url || item.file || "",group);
+      copy.append(group);
+    }
+    grid.append(card);
+  }
+  document.getElementById(emptyId).hidden=filtered.length>0;
+}
+function renderManuals() { return renderManualCatalog("keyboard",manualGrid,"manualSearch","manualEmpty"); }
+function renderTechnologyManuals() { return renderManualCatalog("technology",technologyManualGrid,"technologyManualSearch","technologyManualEmpty"); }
+
 document.getElementById("manualSearch").addEventListener("input", renderManuals);
 document.getElementById("technologyManualSearch").addEventListener("input", renderTechnologyManuals);
 
@@ -799,12 +774,17 @@ const manualDialog = document.getElementById("manualDialog");
 async function openStoredManual(id) {
   const item = (await listPortalMaterials()).find(entry => entry.id === id);
   if (!item) return;
-  const objectUrl = item.url || URL.createObjectURL(item.file);
-  const isPdf = item.mime === "application/pdf" || /\.pdf$/i.test(item.fileName || "");
+  if (!item.url && item.pages) {
+    openPageManual({...item,id:item.source_id || item.id});
+    return;
+  }
+  const procedure = !item.url && item.procedureSteps ? await keyboardProcedurePdf(item) : null;
+  const objectUrl = item.url || URL.createObjectURL(item.file || procedure);
+  const isPdf = Boolean(procedure) || item.mime === "application/pdf" || /\.pdf$/i.test(item.fileName || "");
   const labels = { keyboard: "Manual de teclado", technology: "Manual de tecnologia" };
   document.getElementById("dialogContent").innerHTML = `<div class="dialog-body stored-manual-dialog"><div class="dialog-head"><span class="section-kicker">${labels[item.category] || "Documento"}</span><h2>${escapeHtml(item.title)}</h2><p>${escapeHtml(item.technologyName || item.technology)}</p></div>${isPdf ? `<iframe src="${objectUrl}" title="${escapeHtml(item.title)}"></iframe>` : `<div class="stored-file-message"><b>Arquivo cadastrado</b><p>Use o botão abaixo para abrir ou baixar o documento.</p></div>`}<a class="primary-button" href="${objectUrl}" download="${escapeHtml(item.fileName || item.title)}">Baixar arquivo</a></div>`;
   manualDialog.showModal();
-  if (item.category === "keyboard" && isPdf) addManualPdfActions(item,item.url || item.file);
+  if (item.category === "keyboard" && isPdf) addManualPdfActions(item,item.url || item.file || procedure);
   if (!item.url) manualDialog.addEventListener("close", () => URL.revokeObjectURL(objectUrl), { once: true });
 }
 const normalizeSearchText = (value = "") => String(value).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("pt-BR");
@@ -983,12 +963,12 @@ function addManualPdfActions(source, original = "", target = document.querySelec
   const actions = [
     [source.document_kind === "procedure" ? "Gerar PDF do procedimento" : "Gerar PDF do manual", source.title, async () => {
       if (typeof original !== "string") return original;
-      if (!original) return keyboardManualPdf(source);
+      if (!original) return source.procedureSteps ? keyboardProcedurePdf(source) : keyboardManualPdf({...source,id:source.source_id || source.id});
       const response = await fetch(original);
       if (!response.ok) throw new Error("PDF indisponível.");
       return response.blob();
     }],
-    ["Gerar manual de procedimentos", "Procedimentos Smart Risk - " + source.title, () => keyboardProcedurePdf(source)],
+    ["Gerar manual de procedimentos", "Procedimentos Smart Risk - " + source.title, () => keyboardProcedurePdf({...source,id:source.source_id || source.id})],
   ];
   for (const [label, filename, generate] of (source.document_kind === "procedure" ? actions.slice(0,1) : actions)) {
     const button = document.createElement("button");
@@ -1031,16 +1011,6 @@ function openPageManual(source, legacyManual = null) {
   manualDialog.showModal();
   setPageManualPage(1);
   if (source.category === "keyboard") addManualPdfActions(source);
-}
-function openImportedManual(id) {
-  const manual = importedManuals.find((item) => item.id === id);
-  if (!manual) return;
-  openPageManual({ ...manual, imported: true });
-}
-function openManual(id) {
-  const manual = manuals.find((item) => item.id === id);
-  if (!manual) return;
-  openPageManual({ id: manual.id, title: manual.title, description: manual.description, category: manual.type === "tecnologia" ? "technology" : "keyboard", pages: Number.parseInt(manual.pages, 10), pageText: window.LEGACY_MANUAL_TEXT?.[manual.id] || [], source: manual.source, imported: false }, manual);
 }
 manualDialog.querySelector(".dialog-close").addEventListener("click", () => manualDialog.close());
 manualDialog.addEventListener("click", (event) => { if (event.target === manualDialog) manualDialog.close(); });
@@ -1356,7 +1326,7 @@ function isAllowedCosmoQuestion(question) {
 async function askNvidiaCosmo(question) {
   if (!window.SmartBackend?.configured) return null;
   const keys = new Set(searchTokens(question).filter(term => term.length >= 4 && !["sobre","como","qual","quais","para","fazer","manual","meu","minha"].includes(term)));
-  const references = importedManuals.flatMap(manual => (manual.pageText || []).flatMap((page,index) => {
+  const references = (await listPortalMaterials()).filter(item=>!item.retired && item.pageText?.length).flatMap(manual => (manual.pageText || []).flatMap((page,index) => {
     if (/senha|password|contrassenha|credencial|burlar|coação/i.test(page)) return [];
     const words = new Set(searchTokens(page));
     const title = new Set(searchTokens(manual.title));
