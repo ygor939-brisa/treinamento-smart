@@ -57,6 +57,10 @@ nav.main-nav .guest-handover:not([open]) .nav-tools-menu { display:none; }
 .content-add-toolbar { display:flex; justify-content:flex-end; padding:12px clamp(16px,5vw,72px); }
 .content-add-dialog { width:min(640px,calc(100% - 24px)); max-height:calc(100vh - 36px); color:#13243d; overflow:auto; }
 .content-add-dialog::backdrop { background:#101e3280; }
+.ops-panel dialog[open], .content-add-dialog[open] { display:block; }
+#managementView [data-metrics] { margin-top:16px; }
+#managementView [data-metrics] .ops-card { justify-content:space-between; }
+#managementView [data-metrics] .ops-card span { text-align:right; font-size:1.8rem; font-weight:700; }
 .content-add-heading { justify-content:space-between; align-items:center; }
 .content-add-heading h2 { margin:0; }
 .manual-pdf-buttons { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }

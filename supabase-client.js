@@ -13,7 +13,7 @@
   };
 
   async function profileFor(userId) {
-    const { data, error } = await requireClient().from("profiles").select("id,name,email,role,created_at,base_id,portal_tabs,tabs_configured,portal_actions").eq("id", userId).single();
+    const { data, error } = await requireClient().from("profiles").select("id,name,email,role,created_at,base_id,portal_tabs,tabs_configured,portal_actions,must_change_password,shift_id,extra_base_ids").eq("id", userId).single();
     if (error) throw error;
     return data;
   }
@@ -46,8 +46,8 @@
       if (error || !data.user) return null;
       return { user: data.user, profile: await profileFor(data.user.id) };
     },
-    async askCosmo(question, conversation = []) {
-      const data = await invoke("cosmo-chat", { question, conversation });
+    async askCosmo(question, conversation = [], references = []) {
+      const data = await invoke("cosmo-chat", { question, conversation, references });
       return data?.answer || null;
     },
     async submitSuggestion(item) {

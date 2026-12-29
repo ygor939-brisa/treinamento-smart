@@ -7,7 +7,7 @@
     <meta name="description" content="Treinamento Smart: procedimentos operacionais de rastreamento, teclados e desbloqueio sem sinal." />
     <title>Portal SmartTech</title>
     <link rel="icon" type="image/png" href="assets/smart-risk-logo.png" />
-  <link rel="stylesheet" href="portal-workspace.css?v=20261229" />
+  <link rel="stylesheet" href="portal-workspace.css?v=workflows-v2" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
@@ -222,6 +222,7 @@
         <div class="suggestion-shell"><div class="suggestion-copy"><img src="assets/icons/svg/suggestion.svg" alt="" /><span class="section-kicker">Sua experiência importa</span><h2>Ajude a melhorar o Treinamento Smart.</h2><p>A sugestão será registrada com data e horário automaticamente. Somente administradores autenticados poderão consultar as mensagens enviadas.</p></div><form class="suggestion-form" id="suggestionForm"><label>Nome<input id="suggestionName" required maxlength="80" placeholder="Digite seu nome" /></label><label>Tipo de sugestão<select id="suggestionType" required><option value="Melhoria">Melhoria</option><option value="Elogio">Elogio</option><option value="Erro">Erro</option></select></label><label class="wide">Descrição<textarea id="suggestionDescription" required rows="6" maxlength="2000" placeholder="Descreva sua sugestão com detalhes"></textarea></label><button class="primary-button" type="submit">Enviar sugestão</button><p class="suggestion-status" id="suggestionStatus" role="status"></p></form></div>
       </section>
 
+      <section class="page inner-page" id="cosmo-config" data-page="cosmo-config"></section>
       <section class="page inner-page analyst-page" id="analista" data-page="analista">
         <div class="analyst-shell"><aside class="analyst-aside"><div class="mini-bot"><img src="assets/analista-smart-robot.png" alt="Robô Cosmo" /></div><span class="section-kicker light">Assistente operacional</span><h1>Cosmo</h1><p>Faça perguntas sobre manuais, tecnologias, caminhões e conceitos básicos de logística.</p></aside><div class="chat-panel"><div class="chat-header"><div><svg><use href="#i-bot"></use></svg><span><b>Cosmo</b><small>Pronto para ajudar</small></span></div><div class="chat-header-actions"><button class="save-chat-button" type="button" id="saveChatContext">Salvar conversa</button><button class="icon-button" type="button" id="clearChat" aria-label="Limpar conversa"><svg><use href="#i-refresh"></use></svg></button></div></div><div class="chat-messages" id="chatMessages" aria-live="polite"><div class="message bot-message"><span class="message-avatar"><svg><use href="#i-bot"></use></svg></span><div><p>Olá. Sou o <b>Cosmo</b>. Posso ajudar com os procedimentos do portal e também com noções de caminhões, cargas, rotas e logística.</p><small>Agora</small></div></div><div class="suggestions"><button type="button">O que é um caminhão?</button><button type="button">Quais são os tipos de caminhão?</button><button type="button">O que é logística?</button></div></div><form class="chat-form" id="chatForm"><label><svg><use href="#i-message"></use></svg><textarea id="chatInput" rows="1" placeholder="Digite sua dúvida operacional..." maxlength="400"></textarea></label><button type="submit" aria-label="Enviar pergunta"><svg><use href="#i-arrow"></use></svg></button><small>Enter envia · Shift + Enter cria uma nova linha.</small></form></div></div>
       </section>
@@ -241,13 +242,13 @@
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="supabase-config.js"></script>
-    <script src="supabase-client.js?v=20261229"></script>
-    <script src="portal-access.js?v=20261229"></script>
-    <script src="portal-content.js?v=20261229"></script>
+    <script src="supabase-client.js?v=workflows-v2"></script>
+    <script src="portal-access.js?v=workflows-v2"></script>
+    <script src="portal-content.js?v=workflows-v2"></script>
     <script src="assets/vendor/pdf-lib.min.js"></script>
     <script src="assets/training-library/js/manuals-data.js"></script>
     <script src="assets/manuals-imported/manuals-index.js"></script>
     <script src="manual-store.js"></script>
-  <script src="app.js?v=20261229"></script>
+  <script src="app.js?v=workflows-v2"></script>
   </body>
 </html>

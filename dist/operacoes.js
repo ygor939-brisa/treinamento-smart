@@ -8,8 +8,8 @@
   const unwrap = result => { if (result.error) throw result.error; return result.data; };
   const session = await portal.ready.catch(report);
   if (!session) {
-    get("opsLogin").hidden = false;
-    message("Entre no portal para usar a passagem de plantão.");
+    const pending = await portal.current.catch(() => null);
+    location.replace(pending?.profile.must_change_password ? "admin-login.html#nova-senha" : "admin-login.html");
     return;
   }
   const { profile,user } = session;
@@ -18,12 +18,14 @@
   const roles = Object.keys(portal.roleLabels).filter(role => profile.role === "admin" || ["operator","supervisor"].includes(role));
   const can = id => portal.permitted(id,profile);
   const settingsAllowed = ["bases","users"].some(can);
-  const ids = ["inicio","register","received","history","settings","bases","users"];
+  const management = ["faltas","faltas-geral","extras","trocas","gestao-dashboard"];
+  const ids = ["inicio","register","received","history","settings","bases","users","espelhamento",...management];
   let bases;
   let users = [];
   let shifts = [];
   const canAdd = area => portal.canPublish(area,profile);
   const entryForm = get("handoverForm");
+  let editingHandover = null;
   const shiftSelect = entryForm.elements.shift;
   async function loadShifts() {
     shifts = unwrap(await db.from("operation_shifts").select("id,name,archived_at").order("name"));
@@ -34,16 +36,32 @@
     if (available.some(shift => shift.id === selected)) shiftSelect.value = selected;
     if (canAdd("shifts")) renderCatalog("shiftList",shifts,"operation_shifts","plantão",loadShifts);
   }
-  get("addHandoverVehicle").onclick = () => {
+  function addVehicle(vehicle = {}) {
     const container = get("handoverVehicles");
     if (container.childElementCount >= 50) { message("O limite é de 50 veículos por passagem."); return; }
     const row = document.createElement("div");
     row.className = "ops-form-grid handover-vehicle";
     row.innerHTML = '<label>Placa<input name="plate" required minlength="7" maxlength="8" placeholder="ABC1D23" /></label><label>Transportadora<input name="carrier" required minlength="2" maxlength="120" /></label><label>Resumo breve<input name="vehicleSummary" maxlength="500" /></label><button class="ops-secondary" type="button">Remover</button>';
+    row.querySelector("[name=plate]").value = vehicle.plate || "";
+    row.querySelector("[name=carrier]").value = vehicle.carrier || "";
+    row.querySelector("[name=vehicleSummary]").value = vehicle.summary || "";
     row.querySelector("button").onclick = () => row.remove();
     container.append(row);
     row.querySelector("input").focus();
+  }
+  const vehicleDialog = document.createElement("dialog");
+  vehicleDialog.className = "ops-panel content-add-dialog";
+  vehicleDialog.innerHTML = '<h2>Inserir veículo na passagem</h2><form><label>Placa<input name="plate" required maxlength="8" pattern="[A-Za-z]{3}-?[0-9][A-Za-z0-9][0-9]{2}" placeholder="ABC1D23"></label><label>Transportadora<input name="carrier" required minlength="2" maxlength="120"></label><label>Resumo<textarea name="summary" maxlength="500" rows="3"></textarea></label><div class="ops-actions"><button type="submit">Adicionar à passagem</button><button type="button" class="ops-secondary">Cancelar</button></div></form>';
+  document.body.append(vehicleDialog);
+  const vehicleForm=vehicleDialog.querySelector("form");
+  vehicleForm.querySelector('[type="button"]').onclick=()=>vehicleDialog.close();
+  vehicleForm.onsubmit=event=>{
+    event.preventDefault();
+    const data=new FormData(vehicleForm);
+    vehicleDialog.close();
+    addVehicle({plate:data.get("plate").trim().toUpperCase(),carrier:data.get("carrier").trim(),summary:data.get("summary").trim()});
   };
+  get("addHandoverVehicle").onclick = () => {vehicleForm.reset();vehicleDialog.showModal();};
   let editing = null;
   let active = "";
   let historyRequest = 0;
@@ -167,17 +185,21 @@
     fillBase(entryForm.elements.base);
     fillBase(access.elements.base,{includeBlank:true});
     if (can("bases")) renderCatalog("baseList",bases,"operation_bases","base",() => loadBases(true));
+    const multi = access.elements.extraBases;
+    const selected = new Set([...multi.selectedOptions].map(option=>option.value));
+    multi.replaceChildren(...bases.filter(base=>!base.archived_at).map(base=>new Option(base.name,base.id,false,selected.has(base.id))));
   }
 
+  const formatHandoverDate = value => new Date(value).toLocaleString("pt-BR");
   async function loadHistory() {
     const request = ++historyRequest;
     const base = get("historyBase").value;
     const entries = get("entries");
     entries.textContent = base ? "Carregando…" : "Nenhuma base disponível para este acesso.";
     if (!base) return;
-    let query = db.from("shift_handovers").select("shift,summary,pending,author_name,created_at,vehicles")
+    let query = db.from("shift_handovers").select("id,base_id,shift_id,shift,summary,pending,author_id,author_name,created_at,vehicles")
       .eq("base_id",base).order("created_at",{ascending:false}).limit(100);
-    if (active === "received") query = query.or("author_id.neq." + user.id + ",author_id.is.null");
+    if (active === "received") query = query.or("author_id.neq." + user.id + ",author_id.is.null").gte("created_at",new Date(Date.now()-7200000).toISOString());
     const records = unwrap(await query);
     if (request !== historyRequest || !["received","history"].includes(active)) return;
     entries.textContent = records.length ? "" : "Ainda não há passagens nesta base.";
@@ -185,12 +207,30 @@
       const article = document.createElement("article");
       article.append(text("strong",record.shift + " · " + record.author_name),
         text("small",new Date(record.created_at).toLocaleString("pt-BR")),text("p",record.summary));
+      const details = document.createElement("dialog");
+      details.className = "ops-panel content-add-dialog";
+      details.append(...article.childNodes);
       if (record.vehicles?.length) {
         const list = document.createElement("ul");
         for (const vehicle of record.vehicles) list.append(text("li",[vehicle.plate,vehicle.carrier,vehicle.summary].filter(Boolean).join(" · ")));
-        article.append(list);
+        details.append(list);
       }
-      if (record.pending) article.append(text("p","Pendências: " + record.pending));
+      if (record.pending) details.append(text("p","Pendências: " + record.pending));
+      const close=text("button","Fechar");close.onclick=()=>details.close();details.append(close);
+      const open=text("button",record.shift+" · Ver passagem");open.className="ops-secondary";open.onclick=()=>details.showModal();
+      if (["admin","coordinator","supervisor"].includes(profile.role) || (record.author_id===user.id && Date.now()-Date.parse(record.created_at)<=7200000)) {
+        const edit=text("button","Editar passagem");edit.className="ops-secondary";
+        edit.onclick=()=>{
+          details.close();editingHandover=record;
+          entryForm.elements.summary.value=record.summary;
+          entryForm.elements.pending.value=record.pending;
+          get("handoverVehicles").replaceChildren();
+          for (const vehicle of record.vehicles || []) addVehicle(vehicle);
+          location.hash="register";
+        };
+        details.append(edit);
+      }
+      article.append(text("small",formatHandoverDate(record.created_at)),open,details);
       entries.append(article);
     }
   }
@@ -216,7 +256,7 @@
     access.elements.base.required = ["operator","supervisor"].includes(role);
   }
   function renderActions(role,tabs,selected) {
-    const labels = {keyboard:"Adicionar manuais de teclado",technology:"Adicionar manuais de tecnologia","risk-map":"Adicionar mapas de risco",news:"Adicionar novidades",cosmo:"Configurar Cosmo e salvar conversas",shifts:"Cadastrar plantões"};
+    const labels = {unlock:"Adicionar materiais de desbloqueio",keyboard:"Adicionar manuais de teclado",technology:"Adicionar manuais de tecnologia","risk-map":"Adicionar mapas de risco",news:"Adicionar novidades",cosmo:"Configurar Cosmo e salvar conversas",shifts:"Cadastrar plantões"};
     const container = get("actionOptions");
     container.replaceChildren();
     for (const [area,tab] of Object.entries(portal.actions)) {
@@ -245,9 +285,12 @@
     fields.password.disabled = Boolean(target);
     fields.role.value = role;
     fields.base.value = target?.base_id || "";
+    for (const option of fields.extraBases.options) option.selected = target?.extra_base_ids?.includes(option.value) || false;
+    fields.staffShift.replaceChildren(new Option("Sem plantão",""),...shifts.filter(shift=>!shift.archived_at).map(shift=>new Option(shift.name,shift.id)));
+    fields.staffShift.value = target?.shift_id || "";
     get("initialPassword").hidden = Boolean(target);
     passwordForm.hidden = !target;
-    get("newUser").hidden = !target;
+    get("newUser").hidden = true;
     get("userFormTitle").textContent = target ? "Editar usuário" : "Criar usuário";
     get("userSave").textContent = target ? "Salvar permissões" : "Criar usuário";
     const preset = target || { role, portal_tabs:["register","history"], tabs_configured:false };
@@ -262,12 +305,21 @@
     for (const account of results) {
       const article = document.createElement("article");
       article.append(text("strong",account.name),text("small",account.email + " · " + portal.roleLabels[account.role]));
-      const button = text("button",account.id === user.id ? "Sua conta" : "Editar acesso");
-      button.type = "button";
-      button.className = "ops-secondary";
-      button.disabled = account.id === user.id;
-      button.onclick = () => { openUser(account); get("userFormTitle").scrollIntoView({block:"nearest"}); };
-      article.append(button);
+      const actions = document.createElement("div");
+      actions.className = "ops-actions";
+      if (account.id !== user.id) {
+        const addAction = (symbol,label,action) => {
+          const button = text("button",symbol+" "+label);
+          button.type="button"; button.className="ops-secondary"; button.onclick=action; actions.append(button);
+        };
+        addAction("✎","Editar",()=>{ openUser(account);access.hidden=false;passwordForm.hidden=true;get("userEditor").showModal(); });
+        addAction("⚿","Redefinir senha",()=>{ openUser(account);access.hidden=true;passwordForm.hidden=false;get("userFormTitle").textContent="Senha temporária";get("userEditor").showModal(); });
+        addAction("×","Excluir",async()=> {
+          if (!confirm("Excluir a conta de "+account.name+"?")) return;
+          try { await window.SmartBackend.createUser({action:"delete",id:account.id}); await loadUsers(); message("Usuário excluído."); } catch(error) { report(error); }
+        });
+      }
+      article.append(actions);
       directory.append(article);
     }
   }
@@ -283,9 +335,10 @@
     ++historyRequest;
     const requested = location.hash.slice(1);
     let id = ids.includes(requested) ? requested : "inicio";
-    if (id === "settings" ? !settingsAllowed : id !== "inicio" && !can(id)) id = "inicio";
+    if (id === "settings" ? !settingsAllowed : id !== "inicio" && !can(id) && !(id==="register" && editingHandover)) id = "inicio";
     if (id !== requested) history.replaceState(null,"","#" + id);
     active = id;
+    if (id !== "register") { editingHandover=null;entryForm.reset();get("handoverVehicles").replaceChildren(); }
     const item = portal.catalog.find(item => item.id === id);
     const title = item?.label || (id === "settings" ? "Configurações de abas" : "Início");
     get("viewTitle").textContent = title;
@@ -298,31 +351,45 @@
     get("views").hidden = false;
     document.querySelectorAll("[data-view]").forEach(view => { view.hidden = !view.dataset.view.split(" ").includes(id); });
     if (["inicio","settings"].includes(id)) return;
+    if (id === "espelhamento") return;
+    if (management.includes(id)) { await window.renderSmartManagement(id,get("managementView"),session); return; }
     await loadBases();
     if (active !== id) return;
     if (["received","history"].includes(id)) await loadHistory();
     if (id === "register" || id === "bases") await loadShifts();
-    if (id === "users") await loadUsers();
+    if (id === "register") {
+      entryForm.elements.base.disabled=Boolean(editingHandover);
+      entryForm.elements.shift.disabled=Boolean(editingHandover);
+      if (editingHandover) {
+        entryForm.elements.base.replaceChildren(new Option(bases.find(b=>b.id===editingHandover.base_id)?.name || "Base registrada",editingHandover.base_id));
+        entryForm.elements.shift.replaceChildren(new Option(editingHandover.shift,editingHandover.shift_id || ""));
+      }
+    }
+    if (id === "users") { await loadShifts(); await loadUsers(); }
   }
 
   cards(get("homeCards"), [
-    ...portal.groups.slice(0,3).map(group => ({ ...group,items:group.items.filter(item => can(item.id)) })),
+    ...portal.groups.slice(0,-1).map(group => ({ ...group,items:group.items.filter(item => can(item.id)) })),
     { label:"Suporte",items:[
       ...portal.catalog.filter(item => item.id === "analista" && can(item.id)),
-      ...(canAdd("cosmo") ? [{label:"Configuração do Cosmo",icon:"settings",description:"Adicione manuais e orientações ao assistente.",href:"index.html?configure=cosmo#analista"}] : []),
+      ...(canAdd("cosmo") ? [{label:"Configuração do Cosmo",icon:"settings",description:"Adicione manuais e orientações ao assistente.",href:"index.html#cosmo-config"}] : []),
     ] },
     { label:"Configurações",items:portal.groups.at(-1).items.filter(item => can(item.id)) },
   ]);
   cards(get("settingsCards"), [{items:portal.groups.at(-1).items.filter(item => can(item.id))}]);
   get("historyBase").onchange = () => loadHistory().catch(report);
-  if (can("register")) bind("handoverForm",async (data,form) => {
+  bind("handoverForm",async (data,form) => {
     const carriers = data.getAll("carrier");
     const summaries = data.getAll("vehicleSummary");
     const vehicles = data.getAll("plate").map((plate,index) => ({plate:plate.trim().toUpperCase().replace(/-/g,""),carrier:carriers[index].trim(),summary:summaries[index].trim()}));
     if (vehicles.some(vehicle => !/^[A-Z]{3}[0-9][A-Z0-9][0-9]{2}$/.test(vehicle.plate))) throw new Error("Confira o formato das placas. Ex.: ABC1D23 ou ABC1234.");
-    unwrap(await db.from("shift_handovers").insert({
-      base_id:data.get("base"),shift_id:data.get("shift"),vehicles,summary:data.get("summary").trim(),pending:data.get("pending").trim()
-    }));
+    const values={vehicles,summary:data.get("summary").trim(),pending:data.get("pending").trim()};
+    if (editingHandover) {
+      unwrap(await db.from("shift_handovers").update(values).eq("id",editingHandover.id).select("id").single());
+      location.hash=can("history")?"history":"received";
+      return;
+    }
+    unwrap(await db.from("shift_handovers").insert({base_id:data.get("base"),shift_id:data.get("shift"),...values}));
     get("handoverVehicles").replaceChildren();
     form.elements.summary.value = "";
     form.elements.pending.value = "";
@@ -347,7 +414,8 @@
       const data = new FormData(access);
       renderOptions(data.get("role"),data.getAll("tabs"),data.getAll("actions"));
     };
-    get("newUser").onclick = () => openUser();
+    get("showCreateUser").onclick = () => { openUser();access.hidden=false;get("userEditor").showModal(); };
+    get("closeUserEditor").onclick = () => get("userEditor").close();
     get("userSearch").oninput = renderUsers;
     openUser();
     bind("accessForm",async data => {
@@ -356,17 +424,18 @@
       if (["operator","supervisor"].includes(data.get("role")) && !baseId) throw new Error("Cadastre uma base em Configurações de abas e selecione-a para este acesso.");
       await window.SmartBackend.createUser({
         action:target ? "update" : "create", id:target?.id, name:data.get("name"),email:data.get("email"),
-        password:data.get("password"),role:data.get("role"),baseId,tabs:data.getAll("tabs"),actions:data.getAll("actions"),
+        password:data.get("password"),role:data.get("role"),baseId,extraBaseIds:data.getAll("extraBases"),shiftId:data.get("staffShift") || null,tabs:data.getAll("tabs"),actions:data.getAll("actions"),
       });
       message(target ? "Permissões atualizadas." : "Usuário criado.");
       await loadUsers();
-      openUser(target ? users.find(account => account.id === target.id) : null);
+      get("userEditor").close();
     });
     bind("passwordForm",async (data,form) => {
       if (!editing) return;
       await window.SmartBackend.createUser({ action:"password",id:editing.id,password:data.get("password") });
       form.reset();
-      message("Senha redefinida.");
+      get("userEditor").close();
+      message("Senha temporária definida. O usuário deverá trocá-la ao entrar.");
     });
   }
   addEventListener("hashchange", () => renderRoute().catch(report));

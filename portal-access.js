@@ -10,6 +10,7 @@
       page("manuais","Manuais de teclado","keyboard","Consulte instruções por modelo."),
       page("manuais-tecnologia","Manuais de tecnologia","technology","Consulte os materiais das plataformas."),
       page("desbloqueio","Desbloqueio sem sinal","unlock","Abra os roteiros da operação."),
+      ops("espelhamento","Manuais espelhamento","technology","Consulte os guias por tecnologia."),
     ] },
     { label:"Passagem de plantão", icon:"handover", items:[
       ops("register","Realizar passagem","suggestion","Registre o turno e suas pendências."),
@@ -25,6 +26,13 @@
       page("codigo-fonetico","Código fonético","phonetic-code","Consulte os códigos de comunicação."),
       page("sugestoes","Sugestões","suggestion","Envie sugestões à equipe."),
     ] },
+    { label:"Gestão", icon:"users-manage", items:[
+      ops("faltas","Controle de faltas","news","Faltas do seu plantão."),
+      ops("faltas-geral","Histórico de faltas","history","Faltas de todos os plantões."),
+      ops("extras","Extras de plantão","suggestion","Registro e histórico de extras."),
+      ops("trocas","Trocas de plantão","handover","Registro e histórico de trocas."),
+      ops("gestao-dashboard","Dashboard","technology","Totais de faltas e extras."),
+    ] },
     { label:"Configurações", icon:"settings", items:[
       ops("bases","Bases e operações","map-risk","Cadastre e consulte bases."),
       ops("users","Configurações de usuários","users-manage","Crie acessos e gerencie permissões."),
@@ -33,9 +41,12 @@
   ];
   const cosmo = page("analista","Cosmo","cosmo","Converse com o assistente do portal.");
   const catalog = [...groups.flatMap(group => group.items), cosmo];
-  const actions = { keyboard:"manuais",technology:"manuais-tecnologia","risk-map":"mapa-risco",news:"novidades",cosmo:"analista",shifts:"bases" };
+  const actions = { keyboard:"manuais",technology:"manuais-tecnologia","risk-map":"mapa-risco",news:"novidades",cosmo:"analista",shifts:"bases",unlock:"desbloqueio" };
   const manager = (role) => ["admin","coordinator"].includes(role);
   const available = (id, role) => {
+    if (id === "faltas") return role === "supervisor";
+    if (["faltas-geral","extras","trocas"].includes(id)) return role !== "operator";
+    if (id === "gestao-dashboard") return manager(role);
     if (id === "register") return role !== "supervisor";
     if (id === "content") return role === "admin";
     if (["users","bases"].includes(id)) return manager(role);
@@ -44,6 +55,7 @@
   const permitted = (id, profile) => {
     if (!available(id,profile.role)) return false;
     if (profile.tabs_configured) return profile.portal_tabs.includes(id);
+    if (id === "faltas-geral" && profile.role === "supervisor") return false;
     if (manager(profile.role)) return true;
     if (id === "received") return profile.portal_tabs.includes("history");
     if (["register","history"].includes(id)) return profile.portal_tabs.includes(id);
@@ -165,6 +177,7 @@
       return null;
     }
     const { profile } = session;
+    if (profile.must_change_password) { location.replace("admin-login.html#nova-senha"); return null; }
     profile.portal_tabs ||= [];
     window.SmartPortal.profile = profile;
     if (document.body.matches("[data-public-portal]") && ["inicio","painel"].includes(route())) {
@@ -175,7 +188,7 @@
       location.replace(permitted("bases",profile) || permitted("users",profile) ? "operacoes.html#settings" : home.href);
       return session;
     }
-    if (document.body.matches("[data-public-portal]") && catalog.some(item => item.id === route()) && !permitted(route(),profile)) {
+    if (document.body.matches("[data-public-portal]") && ((route()==="cosmo-config" && !canPublish("cosmo",profile)) || (catalog.some(item => item.id === route()) && !permitted(route(),profile)))) {
       location.replace(home.href);
       return session;
     }

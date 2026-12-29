@@ -4,7 +4,7 @@ const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers
 const respond = (data: object, status = 200) => Response.json(data, { status, headers: cors });
 const key = (legacy: string, current: string) => Deno.env.get(legacy) || JSON.parse(Deno.env.get(current) || "{}").default;
 const operationalRoles = ["operator", "supervisor"];
-const profileFields = "id,name,email,role,base_id,portal_tabs,tabs_configured,portal_actions";
+const profileFields = "id,name,email,role,base_id,portal_tabs,tabs_configured,portal_actions,must_change_password,shift_id,extra_base_ids";
 const commonTabs = ["manuais","manuais-tecnologia","desbloqueio","analista","ferramenta-vgeo","ferramenta-nc-maker","ferramenta-sinal","mapa-risco","novidades","codigo-fonetico","sugestoes","received","history"];
 
 Deno.serve(async (req) => {
@@ -17,7 +17,7 @@ Deno.serve(async (req) => {
     const { data: { user } } = await scoped.auth.getUser();
     if (!user) return respond({ error: "Entre novamente no portal." }, 401);
     const { data: actor, error: actorError } = await scoped.from("profiles").select(profileFields).eq("id", user.id).single();
-    if (actorError || !actor) return respond({ error: "Perfil de acesso indisponível." }, 403);
+    if (actorError || !actor || actor.must_change_password) return respond({ error: "Perfil indisponível ou senha temporária pendente." }, 403);
     const isAdmin = actor.role === "admin";
     if ((!isAdmin && actor.role !== "coordinator") || (actor.tabs_configured && !actor.portal_tabs.includes("users"))) {
       return respond({ error: "Sem permissão para gerenciar usuários." }, 403);
@@ -35,15 +35,22 @@ Deno.serve(async (req) => {
       return respond({ users: data });
     }
 
-    if (["update", "password"].includes(action)) {
+    if (["update", "password", "delete"].includes(action)) {
       const { data: target, error } = await admin.from("profiles").select("role").eq("id", id).single();
       if (error || !target || id === user.id || !roles.includes(target.role)) {
         return respond({ error: "O seu perfil não pode alterar esse usuário." }, 403);
+      }
+      if (action === "delete") {
+        const { error } = await admin.auth.admin.deleteUser(id);
+        if (error) throw error;
+        return respond({ deleted:true });
       }
       if (action === "password") {
         if (typeof password !== "string" || password.length < 8) return respond({ error: "Use uma senha com pelo menos 8 caracteres." }, 400);
         const { error: passwordError } = await admin.auth.admin.updateUserById(id, { password });
         if (passwordError) throw passwordError;
+        const { error: flagError } = await admin.from("profiles").update({must_change_password:true}).eq("id",id);
+        if (flagError) throw flagError;
         return respond({ updated: true });
       }
     } else if (action !== "create") {
@@ -60,16 +67,23 @@ Deno.serve(async (req) => {
       if (baseError) throw baseError;
       if (!base) return respond({ error: "Selecione uma base ativa." }, 400);
     }
-    const allowed = [...commonTabs, ...(role !== "supervisor" ? ["register"] : []), ...(!limitedRole ? ["bases","users"] : []), ...(role === "admin" ? ["content"] : [])];
+    const allowed = [...commonTabs, ...['espelhamento',...(role !== 'operator' ? ['extras','trocas','faltas-geral'] : []),...(role === 'supervisor' ? ['faltas'] : []),...(!limitedRole ? ['gestao-dashboard'] : [])], ...(role !== "supervisor" ? ["register"] : []), ...(!limitedRole ? ["bases","users"] : []), ...(role === "admin" ? ["content"] : [])];
     if (tabs !== undefined && (!Array.isArray(tabs) || !tabs.every((tab) => allowed.includes(tab)))) {
       return respond({ error: "Uma ou mais abas são incompatíveis com o perfil selecionado." }, 400);
     }
-    const actionAreas: Record<string,string> = { keyboard:"manuais",technology:"manuais-tecnologia","risk-map":"mapa-risco",news:"novidades",cosmo:"analista",shifts:"bases" };
+    const actionAreas: Record<string,string> = { keyboard:"manuais",technology:"manuais-tecnologia","risk-map":"mapa-risco",news:"novidades",cosmo:"analista",shifts:"bases",unlock:"desbloqueio" };
     if (actions !== undefined && (!Array.isArray(actions) || !Array.isArray(tabs) ||
       !actions.every((value) => Object.hasOwn(actionAreas,value) && tabs.includes(actionAreas[value]) && (value !== "shifts" || !limitedRole)))) {
       return respond({ error: "Confira as permissões de adicionar nas abas selecionadas." }, 400);
     }
-    const attrs = { name, role, base_id: baseId, portal_tabs: tabs === undefined ? [] : [...new Set(tabs)],
+    const extras = body.extraBaseIds ?? [];
+    if (!Array.isArray(extras) || extras.length > 30) return respond({error:"Selecione até 30 bases adicionais."},400);
+    const extraBaseIds = [...new Set(extras)].filter(value => value !== baseId);
+    if (extraBaseIds.length) {
+      const {data: bases,error} = await scoped.from("operation_bases").select("id").in("id",extraBaseIds).is("archived_at",null);
+      if (error || bases?.length !== extraBaseIds.length) return respond({error:"Confira as bases adicionais."},400);
+    }
+    const attrs = { name, role, base_id: baseId, extra_base_ids:extraBaseIds, shift_id:body.shiftId || null, portal_tabs: tabs === undefined ? [] : [...new Set(tabs)],
       tabs_configured: tabs !== undefined, ...(actions === undefined ? {} : { portal_actions:[...new Set(actions)] }) };
     if (action === "update") {
       const { data, error } = await admin.from("profiles").update(attrs).eq("id", id).in("role", roles).select(profileFields).single();
@@ -83,7 +97,7 @@ Deno.serve(async (req) => {
     }
     const { data, error } = await admin.auth.admin.createUser({ email, password, email_confirm: true, user_metadata: { name } });
     if (error) throw error;
-    const { data: profile, error: profileError } = await admin.from("profiles").update({ ...attrs, email }).eq("id", data.user.id).select(profileFields).single();
+    const { data: profile, error: profileError } = await admin.from("profiles").update({ ...attrs, email, must_change_password:true }).eq("id", data.user.id).select(profileFields).single();
     if (profileError) {
       const { error: rollbackError } = await admin.auth.admin.deleteUser(data.user.id);
       if (rollbackError) console.error("Não foi possível remover a conta após erro de perfil.");

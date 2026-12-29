@@ -330,6 +330,7 @@ if (publicAdminLoggedIn) {
 function navigate(route, updateHash = true) {
   const access = window.SmartPortal;
   if (route === "painel") route = "inicio";
+  if (route === "cosmo-config" && access?.profile && !access.canPublish("cosmo",access.profile)) route = "analista";
   if (access?.profile && (route === "inicio" || (access.catalog.some(item => item.id === route) && !access.permitted(route,access.profile)))) {
     location.assign("operacoes.html#inicio");
     return;
@@ -710,11 +711,28 @@ async function renderManuals() {
     const manual = imported ? null : manuals.find((item) => item.id === keyboardManualMap[tech.id]);
     const uploaded = stored.filter((item) => item.category === "keyboard" && (item.technology === tech.id || (item.technology === "sascar" && tech.id.startsWith("sascar"))));
     const available = Boolean(imported || manual || uploaded.length);
-    return `<article class="manual-card technology-manual-card"><div class="manual-thumb"><img loading="lazy" src="${keyboardImageMap[tech.id] || tech.photo}" alt="Teclado ${escapeHtml(tech.name)}" /></div><div class="manual-copy"><div class="manual-meta"><span>Manual de teclado</span><span>${available ? `${uploaded.length + (imported || manual ? 1 : 0)} arquivo(s)` : "Aguardando arquivo"}</span></div><h3>${escapeHtml(tech.name)}</h3><p>${imported ? escapeHtml(imported.title) : manual ? escapeHtml(manual.description) : "Manuais e orientações do teclado desta tecnologia."}</p><div class="manual-tags"><span>${escapeHtml(tech.kind)}</span><span>${available ? "Disponível" : "Sem manual cadastrado"}</span></div>${imported ? `<button class="manual-open" type="button" data-imported-manual="${imported.id}">Abrir manual atualizado ${icon("arrow")}</button>` : manual ? `<button class="manual-open" type="button" data-keyboard-manual="${manual.id}">Abrir manual original ${icon("arrow")}</button>` : ""}${storedManualButtons(uploaded)}${available ? `<div data-card-pdf="${tech.id}"></div>` : ""}</div></article>`;
+    return `<article class="manual-card technology-manual-card"><div class="manual-thumb"><img loading="lazy" src="${keyboardImageMap[tech.id] || tech.photo}" alt="Teclado ${escapeHtml(tech.name)}" /></div><div class="manual-copy"><div class="manual-meta"><span>Manual de teclado</span><span>${available ? `${uploaded.length + (imported || manual ? 1 : 0)} arquivo(s)` : "Aguardando arquivo"}</span></div><h3>${escapeHtml(tech.name)}</h3><p>${imported ? escapeHtml(imported.title) : manual ? escapeHtml(manual.description) : "Manuais e orientações do teclado desta tecnologia."}</p><div class="manual-tags"><span>${escapeHtml(tech.kind)}</span><span>${available ? "Disponível" : "Sem manual cadastrado"}</span></div>${imported ? `<button class="manual-open" type="button" data-imported-manual="${imported.id}">Abrir manual atualizado ${icon("arrow")}</button>` : manual ? `<button class="manual-open" type="button" data-keyboard-manual="${manual.id}">Abrir manual original ${icon("arrow")}</button>` : ""}${storedManualButtons(uploaded)}${available || ["positron","omnilink"].includes(tech.id) ? `<div data-card-pdf="${tech.id}"></div>` : ""}</div></article>`;
   }).join("");
   for (const tech of filtered) {
     const target = manualGrid.querySelector('[data-card-pdf="' + tech.id + '"]');
     if (!target) continue;
+    const procedures = {
+      positron:[["Envio de macros","Use a macro correspondente à etapa, como início, carga, parada, descarga ou fim de viagem."],["Aguarde o processamento","Quando a macro depender de ação da Central, acompanhe o retorno no teclado e aguarde de 5 a 10 minutos antes de qualquer novo acionamento."],["Acompanhe o retorno","Confira a liberação de viagem, os alertas e as orientações antes de seguir."]],
+      omnilink:[["Mensagens formatadas","Envie as macros por mensagens formatadas. No início, selecione Início Smart e aguarde a liberação nas mensagens recebidas."],["Paradas","Confirme a autorização da Central antes de abrir portas e consulte o procedimento vigente para o baú."],["Saída e fim","Aguarde a indicação Em trânsito para movimentar o veículo. Ao finalizar a viagem, acompanhe o retorno da Central."]],
+    };
+    if (procedures[tech.id]) {
+      const button=document.createElement("button");
+      button.className="stored-manual-link";button.type="button";button.textContent="Gerar PDF de procedimentos Smart Risk";
+      button.onclick=async()=>{
+        button.disabled=true;
+        try {
+          const file=await keyboardProcedurePdf({title:tech.name,procedureSteps:procedures[tech.id]});
+          const url=URL.createObjectURL(file),link=document.createElement("a");
+          link.href=url;link.download="Procedimentos - "+tech.name+".pdf";link.click();setTimeout(()=>URL.revokeObjectURL(url),30000);
+        } catch(error) { showToast("Não foi possível gerar o guia."); } finally { button.disabled=false; }
+      };
+      target.append(button);
+    }
     const imported = importedKeyboardManual(tech.id);
     const legacy = manuals.find(item => item.id === keyboardManualMap[tech.id]);
     const uploaded = stored.filter(item => item.category === "keyboard" && (item.technology === tech.id || (item.technology === "sascar" && tech.id.startsWith("sascar"))));
@@ -922,7 +940,7 @@ async function keyboardProcedurePdf(source) {
   };
   const navigation = modelNavigation[source.id] || manual?.flow?.filter(([title, detail]) =>
     !/senha|bloque|igni|atuador|emergência/i.test(title + " " + detail));
-  const sections = [
+  const sections = source.procedureSteps ? [["Procedimentos operacionais",source.procedureSteps]] : [
     ["Rotina de atendimento", routine],
     ...(navigation?.length ? [["Navegação do equipamento", navigation]] : []),
   ];
@@ -963,7 +981,7 @@ function addManualPdfActions(source, original = "", target = document.querySelec
   const container = document.createElement("div");
   container.className = "manual-pdf-buttons";
   const actions = [
-    ["Gerar PDF do manual", source.title, async () => {
+    [source.document_kind === "procedure" ? "Gerar PDF do procedimento" : "Gerar PDF do manual", source.title, async () => {
       if (typeof original !== "string") return original;
       if (!original) return keyboardManualPdf(source);
       const response = await fetch(original);
@@ -972,7 +990,7 @@ function addManualPdfActions(source, original = "", target = document.querySelec
     }],
     ["Gerar manual de procedimentos", "Procedimentos Smart Risk - " + source.title, () => keyboardProcedurePdf(source)],
   ];
-  for (const [label, filename, generate] of actions) {
+  for (const [label, filename, generate] of (source.document_kind === "procedure" ? actions.slice(0,1) : actions)) {
     const button = document.createElement("button");
     button.type = "button";
     button.textContent = label;
@@ -1337,7 +1355,16 @@ function isAllowedCosmoQuestion(question) {
 }
 async function askNvidiaCosmo(question) {
   if (!window.SmartBackend?.configured) return null;
-  return window.SmartBackend.askCosmo(question, currentCosmoConversation.slice(-8));
+  const keys = new Set(searchTokens(question).filter(term => term.length >= 4 && !["sobre","como","qual","quais","para","fazer","manual","meu","minha"].includes(term)));
+  const references = importedManuals.flatMap(manual => (manual.pageText || []).flatMap((page,index) => {
+    if (/senha|password|contrassenha|credencial|burlar|coação/i.test(page)) return [];
+    const words = new Set(searchTokens(page));
+    const title = new Set(searchTokens(manual.title));
+    const hits = [...keys].filter(term => words.has(term)).length;
+    if (!hits) return [];
+    return [{score:hits + [...keys].filter(term=>title.has(term)).length*3,text:manual.title+" (p. "+(index+1)+"): "+page.slice(0,1100)}];
+  })).sort((left,right)=>right.score-left.score).slice(0,4).map(entry=>entry.text);
+  return window.SmartBackend.askCosmo(question, currentCosmoConversation.slice(-8),references);
 }
 document.getElementById("chatForm").addEventListener("submit", async (event) => {
   event.preventDefault();

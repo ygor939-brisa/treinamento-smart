@@ -7,16 +7,17 @@
     technology: {route:"manuais-tecnologia", label:"Adicionar manual de tecnologia", pdf:true},
     "risk-map": {route:"mapa-risco", label:"Adicionar mapa de risco"},
     news: {route:"novidades", label:"Adicionar novidade"},
-    cosmo: {route:"analista", label:"Configurar Cosmo", pdf:true},
+    unlock: {route:"desbloqueio", label:"Adicionar material de desbloqueio", pdf:true},
+    cosmo: {route:"cosmo-config", label:"Configuração do Cosmo", pdf:true},
   };
   const result = response => { if (response.error) throw response.error; return response.data; };
   function list() {
     if (!backend?.configured) return Promise.resolve([]);
     if (!cache) cache = (async () => {
       const records = result(await backend.client.from("portal_publications")
-        .select("id,category,title,description,technology,object_path,created_at").order("created_at",{ascending:false}));
+.select("id,category,title,description,technology,object_path,created_at,document_kind").order("created_at",{ascending:false}));
       return records.map(item => ({...item,createdAt:Date.parse(item.created_at),
-        mime:["keyboard","technology"].includes(item.category) ? "application/pdf" : "",
+        mime:["keyboard","technology","unlock"].includes(item.category) ? "application/pdf" : "",
         fileName:item.object_path.split("/").at(-1),
         url:backend.client.storage.from(bucket).getPublicUrl(item.object_path).data.publicUrl}));
     })().catch(error => { cache = null; throw error; });
@@ -34,7 +35,7 @@
     try {
       result(await backend.client.from("portal_publications").insert({
         category:area,title:data.get("title").trim(),description:data.get("description").trim(),
-        technology:data.get("technology") || "",object_path:path
+        technology:data.get("technology") || "",object_path:path,document_kind:data.get("documentKind") || "manual"
       }));
     } catch (error) {
       await storage.remove([path]);
@@ -43,6 +44,7 @@
     cache = null;
     if (area === "keyboard") await renderManuals();
     else if (area === "technology") await renderTechnologyManuals();
+    else if(area==="unlock") await showUnlockPublications();
     else await renderMediaPages();
   }
   async function readPdf(file) {
@@ -57,8 +59,39 @@
         const content = await (await doc.getPage(page)).getTextContent();
         text += content.items.map(item => item.str || "").join(" ") + "\n";
       }
+      if (!text.trim()) {
+        const chunks = [];
+        for (let page=1;page<=Math.min(doc.numPages,8);page+=1) {
+          const pdfPage = await doc.getPage(page);
+          const viewport = pdfPage.getViewport({scale:1.45});
+          const canvas=document.createElement("canvas");
+          canvas.width=Math.ceil(viewport.width);canvas.height=Math.ceil(viewport.height);
+          await pdfPage.render({canvasContext:canvas.getContext("2d"),viewport}).promise;
+          const image=await new Promise(resolve=>canvas.toBlob(resolve,"image/png"));
+          if(image) chunks.push(await readImage(image));
+        }
+        text=chunks.join("\n");
+      }
       return text.trim().slice(0,40000);
     } finally { await task.destroy(); }
+  }
+  async function readOffice(file) {
+    const {default:JSZip} = await import("https://cdn.jsdelivr.net/npm/jszip@3.10.1/+esm");
+    const zip = await JSZip.loadAsync(file);
+    const files = Object.keys(zip.files).filter(name => /^word\/document\.xml$|^ppt\/slides\/slide\d+\.xml$|^xl\/sharedStrings\.xml$|^xl\/worksheets\/sheet\d+\.xml$/.test(name)).slice(0,100);
+    let output="";
+    for (const name of files) {
+      const xml = new DOMParser().parseFromString(await zip.file(name).async("string"),"text/xml");
+      output += [...xml.getElementsByTagName("*")].filter(node=>["t","v"].includes(node.localName)).map(node=>node.textContent).join(" ")+"\n";
+      if(output.length>=40000) break;
+    }
+    return output.trim().slice(0,40000);
+  }
+  async function readImage(file) {
+    const {createWorker} = await import("https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/+esm");
+    const worker = await createWorker("por");
+    try { return (await worker.recognize(file)).data.text.trim().slice(0,40000); }
+    finally { await worker.terminate(); }
   }
   async function addContext(data) {
     let context = data.get("description").trim();
@@ -69,8 +102,10 @@
         const extracted = await readPdf(file);
         if (!extracted && !context) throw new Error("Este PDF não tem texto selecionável. Cole o conteúdo no campo de contexto.");
         context += "\n" + extracted;
-      } else if (/\.txt$/i.test(file.name)) context += "\n" + (await file.text()).slice(0,40000);
-      else throw new Error("Escolha um PDF ou TXT.");
+      } else if (/\.(txt|md|csv|json)$/i.test(file.name)) context += "\n" + (await file.text()).slice(0,40000);
+      else if (/\.(docx|xlsx|pptx)$/i.test(file.name)) context += "\n" + await readOffice(file);
+      else if (/^image\/(png|jpeg|webp)$/.test(file.type)) context += "\n" + await readImage(file);
+      else throw new Error("Use PDF, documento Office moderno, imagem ou arquivo de texto.");
     }
     context = context.trim();
     if (context.length < 3) throw new Error("Escreva um contexto ou selecione um manual com texto.");
@@ -79,6 +114,66 @@
     result(await backend.client.from("knowledge_entries").insert(chunks.map((answer,index) => ({
       title:chunks.length > 1 ? title + " · parte " + (index+1) : title,category:"Manual do Cosmo",answer,
     }))));
+  }
+  async function showUnlockPublications() {
+    const page=document.querySelector('[data-page="desbloqueio"]');
+    if(!page) return;
+    let section=page.querySelector("[data-unlock-documents]");
+    if(!section){section=document.createElement("section");section.dataset.unlockDocuments="";section.className="ops-shell";page.append(section);}
+    const items=(await list()).filter(item=>item.category==="unlock");
+    section.replaceChildren();
+    for(const item of items){
+      const button=document.createElement("button");
+      button.className="stored-manual-link";button.type="button";button.textContent=item.title;
+      button.onclick=()=>openStoredManual(item.id);section.append(button);
+    }
+  }
+  async function showLibrary(area,target) {
+    const context=area==="cosmo";
+    const items=context ? result(await backend.client.from("knowledge_entries").select("id,title,answer,category").order("created_at",{ascending:false}).limit(100)) :
+      (await list()).filter(item=>item.category===area);
+    target.replaceChildren();
+    if(!items.length) target.append(document.createTextNode("Nenhum material cadastrado."));
+    for(const item of items){
+      const row=document.createElement("article");
+      const title=document.createElement("strong");title.textContent=item.title;
+      const actions=document.createElement("div");actions.className="ops-actions";
+      for(const [label,edit] of [["Editar",true],["Excluir",false]]) {
+        const button=document.createElement("button");button.type="button";button.className="ops-secondary";button.textContent=label;
+        button.onclick=async()=>{
+          const table=context?"knowledge_entries":"portal_publications";
+          if(edit) {
+            const form=document.createElement("form");
+            const name=document.createElement("input");name.value=item.title;name.required=true;name.setAttribute("aria-label","Título");
+            const description=document.createElement("textarea");description.value=context?item.answer:item.description;description.setAttribute("aria-label",context?"Contexto":"Descrição");
+            const submit=document.createElement("button");submit.textContent="Salvar alterações";
+            form.append(name,description,submit);row.append(form);name.focus();
+            form.onsubmit=async event=>{
+              event.preventDefault();submit.disabled=true;
+              try { result(await backend.client.from(table).update({title:name.value.trim(),[context?"answer":"description"]:description.value.trim()}).eq("id",item.id).select("id").single());await refreshLibrary(area,target); }
+              catch(error){showToast(error.message);submit.disabled=false;}
+            };
+          } else if(confirm("Excluir este material da biblioteca?")) {
+            try {
+              result(await backend.client.from(table).delete().eq("id",item.id).select("id").single());
+              if (!context && item.object_path) await backend.client.storage.from(bucket).remove([item.object_path]);
+              await refreshLibrary(area,target);
+            }
+            catch(error){showToast(error.message);}
+          }
+        };
+        actions.append(button);
+      }
+      row.append(title,actions);target.append(row);
+    }
+  }
+  async function refreshLibrary(area,target) {
+    cache=null;
+    await showLibrary(area,target);
+    if(area==="keyboard") await renderManuals();
+    else if(area==="technology") await renderTechnologyManuals();
+    else if(area==="unlock") await showUnlockPublications();
+    else if(area!=="cosmo") await renderMediaPages();
   }
   function mount(area,session) {
     const spec = specs[area];
@@ -92,7 +187,7 @@
     open.textContent = spec.label;
     toolbar.append(open);
     const anchor = section.querySelector(".inner-hero") || section.firstElementChild;
-    if (area === "cosmo") section.prepend(toolbar); else if (anchor) anchor.after(toolbar); else section.prepend(toolbar);
+    if (area !== "cosmo") { if (anchor) anchor.after(toolbar); else section.prepend(toolbar); }
     const dialog = document.createElement("dialog");
     dialog.className = "content-add-dialog ops-panel";
     const form = document.createElement("form");
@@ -101,18 +196,27 @@
       (context ? '<p>Importe um manual com texto selecionável ou escreva uma orientação. Para salvar uma conversa, use o botão no próprio chat.</p>' : '') +
       '<label>Título<input name="title" minlength="2" maxlength="120" required /></label>' +
       (context ? '<label>Texto do contexto<textarea name="description" rows="5" maxlength="40000"></textarea></label>' : '<label>Descrição (opcional)<textarea name="description" rows="3" maxlength="1500"></textarea></label>') +
-      (spec.pdf && !context ? '<label>Tecnologia<select name="technology" required></select></label>' : '') +
+      (spec.pdf && !context ? '<label>Tecnologia<select name="technology" required></select></label><label>Tipo de documento<select name="documentKind"><option value="manual">Manual do equipamento ou plataforma</option><option value="procedure">Manual de procedimento</option></select></label>' : '') +
       '<label>' + (context ? 'Manual (opcional)' : 'Arquivo') + '<input type="file" name="file" accept="' +
-      (context ? "application/pdf,.txt" : spec.pdf ? "application/pdf" : "image/png,image/jpeg,image/webp") + '"' + (context ? "" : " required") + ' /></label><p role="status" class="ops-status"></p><button type="submit">Salvar</button>';
+(context ? "application/pdf,.txt,.md,.csv,.json,.docx,.xlsx,.pptx,image/png,image/jpeg,image/webp" : spec.pdf ? "application/pdf" : "image/png,image/jpeg,image/webp") + '"' + (context ? "" : " required") + ' /></label><p role="status" class="ops-status"></p><button type="submit">Salvar</button>';
     if (form.elements.technology) {
       const choices = area === "keyboard" ? technologies.filter(tech => !tech.choices) : softwareTechnologies;
       form.elements.technology.replaceChildren(...choices.map(tech => new Option(tech.name,tech.id)));
     }
-    dialog.append(form);
-    document.body.append(dialog);
+    const library=document.createElement("div");library.className="ops-list";
+    const heading=document.createElement("h2");heading.textContent="Materiais cadastrados";
+    if(context) {
+      const shell=document.createElement("div");shell.className="ops-shell";
+      const panel=document.createElement("section");panel.className="ops-panel";panel.append(form,heading,library);shell.append(panel);section.append(shell);
+      form.querySelector("[data-close]").hidden=true;
+      const chatLink=document.createElement("a");chatLink.href="index.html#analista";chatLink.textContent="Voltar para o Cosmo";shell.prepend(chatLink);
+      const config=document.createElement("a");config.href="index.html#cosmo-config";config.className="primary-button";config.textContent="Configurar Cosmo";
+      const chat=document.querySelector('[data-page="analista"]');chat.prepend(config);
+      showLibrary(area,library).catch(console.error);
+    } else { dialog.append(form,heading,library);document.body.append(dialog); }
     const notice = form.querySelector("[role=status]");
     form.querySelector("[data-close]").onclick = () => dialog.close();
-    open.onclick = () => { notice.textContent = ""; dialog.showModal(); };
+    open.onclick = () => { notice.textContent = ""; dialog.showModal(); showLibrary(area,library).catch(error=>{notice.textContent=error.message;}); };
     form.addEventListener("submit",async event => {
       event.preventDefault();
       const button = form.querySelector('[type="submit"]');
@@ -122,19 +226,59 @@
         const data = new FormData(form);
         if (context) await addContext(data); else await addPublic(area,data,session.user.id);
         form.reset();
-        dialog.close();
+        if (dialog.open) dialog.close();
+        await showLibrary(area,library);
         showToast(context ? "Contexto adicionado ao Cosmo." : "Material publicado.");
       } catch (error) { notice.textContent = error.message || "Não foi possível adicionar o material."; }
       finally { button.disabled = false; }
     });
-    if (context && new URLSearchParams(location.search).get("configure") === "cosmo" && location.hash === "#analista") open.click();
+
+  }
+  function mountChatHistory(session) {
+    const chat = document.querySelector('[data-page="analista"]');
+    if (!chat || !window.SmartPortal.permitted("analista",session.profile)) return;
+    const controls = document.createElement("div");
+    controls.className="content-add-toolbar ops-actions";
+    const save=document.createElement("button"), history=document.createElement("button");
+    save.textContent="Salvar no meu histórico";history.textContent="Minhas conversas";
+    for(const button of [save,history]){button.type="button";button.className="primary-button";}
+    const dialog=document.createElement("dialog");dialog.className="ops-panel content-add-dialog";
+    const list=document.createElement("div");list.className="ops-list";
+    const close=document.createElement("button");close.type="button";close.textContent="Fechar";close.onclick=()=>dialog.close();
+    dialog.append(close,list);document.body.append(dialog);
+    save.onclick=async()=>{
+      const messages=currentCosmoConversation.slice(-30);
+      const question=messages.find(message=>message.role==="user");
+      if(!question || messages.at(-1)?.role!=="assistant"){showToast("Converse com o Cosmo antes de salvar.");return;}
+      save.disabled=true;
+      try {
+        result(await backend.client.from("cosmo_conversations").insert({user_id:session.user.id,title:question.text.slice(0,100),messages}));
+        showToast("Conversa salva no seu histórico.");
+      } catch(error){showToast(error.message);} finally{save.disabled=false;}
+    };
+    history.onclick=async()=>{
+      list.textContent="Carregando…";dialog.showModal();
+      try {
+        const items=result(await backend.client.from("cosmo_conversations").select("title,messages,created_at").eq("user_id",session.user.id).order("created_at",{ascending:false}).limit(2));
+        list.textContent=items.length?"":"Você ainda não salvou conversas.";
+        for(const item of items) {
+          const entry=document.createElement("details"),title=document.createElement("summary");
+          title.textContent=item.title;entry.append(title);
+          for(const message of item.messages){const line=document.createElement("p");line.textContent=(message.role==="user"?"Você: ":"Cosmo: ")+message.text;entry.append(line);}
+          list.append(entry);
+        }
+      }catch(error){list.textContent=error.message;}
+    };
+    controls.append(save,history);chat.prepend(controls);
   }
   window.PortalPublications = { list };
   document.addEventListener("DOMContentLoaded",async () => {
+    showUnlockPublications().catch(console.error);
     const session = await window.SmartPortal.ready.catch(() => null);
     if (!session) return;
     const profile = session.profile;
     for (const area of Object.keys(specs)) if (window.SmartPortal.canPublish(area,profile)) mount(area,session);
+    mountChatHistory(session);
     const save = document.getElementById("saveChatContext");
     if (save) save.hidden = !window.SmartPortal.canPublish("cosmo",profile);
   });

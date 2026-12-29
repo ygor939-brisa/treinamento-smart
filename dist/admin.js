@@ -21,6 +21,34 @@ const DEFAULT_COSMO_KNOWLEDGE = [
 const normalizeCosmoText = (value = "") => String(value).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("pt-BR");
 
 const loginForm = document.getElementById("adminAccessForm");
+function showTemporaryPassword() {
+  if (!loginForm || document.getElementById("temporaryPasswordForm")) return;
+  loginForm.hidden = true;
+  const form = document.createElement("form");
+  form.id = "temporaryPasswordForm";
+  form.innerHTML = '<h2>Crie sua nova senha</h2><label>Nova senha<input name="password" type="password" minlength="8" required autocomplete="new-password"></label><label>Confirme a senha<input name="confirmation" type="password" minlength="8" required autocomplete="new-password"></label><p role="status"></p><button type="submit">Salvar nova senha</button>';
+  loginForm.after(form);
+  form.onsubmit = async event => {
+    event.preventDefault();
+    const button = form.querySelector("button");
+    const notice = form.querySelector("[role=status]");
+    const {password,confirmation} = form.elements;
+    if (password.value !== confirmation.value) { notice.textContent = "As senhas precisam ser iguais."; return; }
+    button.disabled = true;
+    try {
+      const {error} = await window.SmartBackend.client.auth.updateUser({password:password.value});
+      if (error) throw error;
+      const session = await window.SmartBackend.currentUser();
+      if (!session || session.profile.must_change_password) throw new Error("A senha precisa ser diferente da temporária.");
+      location.replace("operacoes.html#inicio");
+    } catch (error) { notice.textContent = error.message; button.disabled = false; }
+  };
+}
+if (loginForm && location.hash === "#nova-senha") {
+  window.SmartBackend?.currentUser().then(session => {
+    if (session?.profile.must_change_password) showTemporaryPassword();
+  }).catch(console.error);
+}
 if (loginForm) {
   loginForm.addEventListener("submit", async (event) => {
     event.preventDefault();
@@ -32,6 +60,7 @@ if (loginForm) {
         const currentUser = { name: profile.name, email: profile.email, role: profile.role };
         localStorage.setItem(CURRENT_USER_KEY, JSON.stringify(currentUser));
         document.getElementById("loginError").hidden = true;
+        if (profile.must_change_password) { showTemporaryPassword(); return; }
         if (profile.role === "admin") localStorage.setItem(ADMIN_SESSION_KEY, "true");
         else localStorage.removeItem(ADMIN_SESSION_KEY);
         localStorage.removeItem("smartCoordinatorAuthenticatedV1");

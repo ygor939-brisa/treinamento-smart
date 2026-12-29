@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Início | Portal SmartTech</title>
   <link rel="icon" type="image/png" href="assets/smart-risk-logo.png" />
-  <link rel="stylesheet" href="portal-workspace.css?v=20261229" />
+  <link rel="stylesheet" href="portal-workspace.css?v=workflows-v2" />
 </head>
 <body class="ops-page">
   <main class="ops-shell">
@@ -29,7 +29,7 @@
           <fieldset><legend>Veículos da passagem</legend><div id="handoverVehicles"></div><button class="ops-secondary" id="addHandoverVehicle" type="button">Adicionar veículo</button></fieldset>
           <label>Informações adicionais do plantão<textarea name="summary" rows="4" maxlength="4000"></textarea></label>
           <label>Pendências para o próximo turno<textarea name="pending" rows="3" maxlength="4000"></textarea></label>
-          <button>Registrar passagem</button>
+          <button>Enviar passagem</button>
         </form>
       </section>
       <section data-view="bases" class="ops-panel" hidden>
@@ -48,21 +48,30 @@
           <div class="ops-list" id="shiftList"></div>
         </div>
       </section>
-      <div data-view="users" class="ops-split" hidden>
+      <section data-view="espelhamento" class="ops-grid" hidden>
+        <a class="ops-card" target="_blank" rel="noopener" href="assets/portal-guides/omnilink.png">Omnilink</a>
+        <a class="ops-card" target="_blank" rel="noopener" href="assets/portal-guides/autotrac.png">Autotrac</a>
+        <a class="ops-card" target="_blank" rel="noopener" href="assets/portal-guides/onixsat.png">OnixSat</a>
+        <a class="ops-card" target="_blank" rel="noopener" href="assets/portal-guides/sascar.png">Sascar</a>
+      </section>
+      <div data-view="faltas faltas-geral extras trocas gestao-dashboard" id="managementView" hidden></div>
+      <div data-view="users" class="ops-grid" hidden>
         <section class="ops-panel">
-          <h2>Usuários cadastrados</h2>
+          <div class="ops-actions"><h2>Usuários cadastrados</h2><button id="showCreateUser" type="button">Novo usuário</button></div>
           <label>Buscar por nome ou e-mail<input id="userSearch" type="search" /></label>
           <div id="userDirectory" class="ops-list"></div>
         </section>
-        <section class="ops-panel">
-          <h2 id="userFormTitle">Criar usuário</h2>
+        <dialog class="ops-panel content-add-dialog" id="userEditor">
+          <div class="ops-actions"><h2 id="userFormTitle">Criar usuário</h2><button id="closeUserEditor" type="button" class="ops-secondary">Fechar</button></div>
           <form id="accessForm">
             <div class="ops-form-grid">
               <label>Nome<input name="name" minlength="2" maxlength="80" required /></label>
               <label>E-mail<input name="email" type="email" required /></label>
               <label id="initialPassword">Senha inicial<input name="password" type="password" minlength="8" required autocomplete="new-password" /></label>
               <label>Perfil<select name="role"></select></label>
-              <label>Base<select name="base"></select></label>
+              <label>Base principal<select name="base"></select></label>
+              <label>Bases adicionais<select name="extraBases" multiple size="4"></select></label>
+              <label>Plantão do supervisor<select name="staffShift"></select></label>
             </div>
             <fieldset><legend>Abas disponíveis</legend><div class="ops-checks" id="tabOptions"></div></fieldset>
             <fieldset><legend>Permissões de adicionar</legend><div class="ops-checks" id="actionOptions"></div></fieldset>
@@ -73,14 +82,15 @@
             <label>Nova senha<input name="password" type="password" minlength="8" required autocomplete="new-password" /></label>
             <button>Redefinir senha</button>
           </form>
-        </section>
+        </dialog>
       </div>
     </div>
   </main>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="supabase-config.js"></script>
-  <script src="supabase-client.js?v=20261229"></script>
-  <script src="portal-access.js?v=20261229"></script>
-  <script src="operacoes.js?v=global-shifts-v1"></script>
+  <script src="supabase-client.js?v=workflows-v2"></script>
+  <script src="portal-access.js?v=workflows-v2"></script>
+  <script src="portal-management.js?v=workflows-v2"></script>
+  <script src="operacoes.js?v=workflows-v2"></script>
 </body>
 </html>
