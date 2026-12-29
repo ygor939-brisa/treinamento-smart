@@ -51,16 +51,17 @@
   }
   const vehicleDialog = document.createElement("dialog");
   vehicleDialog.className = "ops-panel content-add-dialog";
-  vehicleDialog.innerHTML = '<h2>Inserir veículo na passagem</h2><form><label>Placa<input name="plate" required maxlength="8" pattern="[A-Za-z]{3}-?[0-9][A-Za-z0-9][0-9]{2}" placeholder="ABC1D23"></label><label>Transportadora<input name="carrier" required minlength="2" maxlength="120"></label><label>Resumo<textarea name="summary" maxlength="500" rows="3"></textarea></label><div class="ops-actions"><button type="submit">Adicionar à passagem</button><button type="button" class="ops-secondary">Cancelar</button></div></form>';
+  vehicleDialog.innerHTML = '<div class="ops-dialog-header"><h2>Inserir veículo na passagem</h2><button type="button" class="ops-close" aria-label="Fechar">×</button></div><form><label>Placa<input name="plate" required maxlength="8" pattern="[A-Za-z]{3}-?[0-9][A-Za-z0-9][0-9]{2}" placeholder="ABC1D23"></label><label>Transportadora<input name="carrier" required minlength="2" maxlength="120"></label><label>Resumo<textarea name="summary" maxlength="500" rows="3"></textarea></label><div class="ops-actions"><button type="submit">Adicionar à passagem</button></div></form>';
   document.body.append(vehicleDialog);
   const vehicleForm=vehicleDialog.querySelector("form");
-  vehicleForm.querySelector('[type="button"]').onclick=()=>vehicleDialog.close();
+
   vehicleForm.onsubmit=event=>{
     event.preventDefault();
     const data=new FormData(vehicleForm);
     vehicleDialog.close();
     addVehicle({plate:data.get("plate").trim().toUpperCase(),carrier:data.get("carrier").trim(),summary:data.get("summary").trim()});
   };
+  vehicleDialog.querySelector(".ops-close").onclick = () => vehicleDialog.close();
   get("addHandoverVehicle").onclick = () => {vehicleForm.reset();vehicleDialog.showModal();};
   let editing = null;
   let active = "";
@@ -216,7 +217,8 @@
         details.append(list);
       }
       if (record.pending) details.append(text("p","Pendências: " + record.pending));
-      const close=text("button","Fechar");close.onclick=()=>details.close();details.append(close);
+      const close=text("button","×");close.type="button";close.className="ops-close";
+      close.setAttribute("aria-label","Fechar");close.onclick=()=>details.close();details.prepend(close);
       const open=text("button",record.shift+" · Ver passagem");open.className="ops-secondary";open.onclick=()=>details.showModal();
       if (["admin","coordinator","supervisor"].includes(profile.role) || (record.author_id===user.id && Date.now()-Date.parse(record.created_at)<=7200000)) {
         const edit=text("button","Editar passagem");edit.className="ops-secondary";
@@ -288,6 +290,7 @@
     for (const option of fields.extraBases.options) option.selected = target?.extra_base_ids?.includes(option.value) || false;
     fields.staffShift.replaceChildren(new Option("Sem plantão",""),...shifts.filter(shift=>!shift.archived_at).map(shift=>new Option(shift.name,shift.id)));
     fields.staffShift.value = target?.shift_id || "";
+    fields.chatVisible.checked = Boolean(target?.chat_visible);
     get("initialPassword").hidden = Boolean(target);
     passwordForm.hidden = !target;
     get("newUser").hidden = true;
@@ -424,7 +427,7 @@
       if (["operator","supervisor"].includes(data.get("role")) && !baseId) throw new Error("Cadastre uma base em Configurações de abas e selecione-a para este acesso.");
       await window.SmartBackend.createUser({
         action:target ? "update" : "create", id:target?.id, name:data.get("name"),email:data.get("email"),
-        password:data.get("password"),role:data.get("role"),baseId,extraBaseIds:data.getAll("extraBases"),shiftId:data.get("staffShift") || null,tabs:data.getAll("tabs"),actions:data.getAll("actions"),
+        password:data.get("password"),role:data.get("role"),baseId,extraBaseIds:data.getAll("extraBases"),shiftId:data.get("staffShift") || null,tabs:data.getAll("tabs"),actions:data.getAll("actions"),chatVisible:data.has("chatVisible"),
       });
       message(target ? "Permissões atualizadas." : "Usuário criado.");
       await loadUsers();

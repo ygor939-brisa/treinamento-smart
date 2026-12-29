@@ -4,7 +4,7 @@ const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers
 const respond = (data: object, status = 200) => Response.json(data, { status, headers: cors });
 const key = (legacy: string, current: string) => Deno.env.get(legacy) || JSON.parse(Deno.env.get(current) || "{}").default;
 const operationalRoles = ["operator", "supervisor"];
-const profileFields = "id,name,email,role,base_id,portal_tabs,tabs_configured,portal_actions,must_change_password,shift_id,extra_base_ids";
+const profileFields = "id,name,email,role,base_id,portal_tabs,tabs_configured,portal_actions,must_change_password,shift_id,extra_base_ids,chat_visible";
 const commonTabs = ["manuais","manuais-tecnologia","desbloqueio","analista","ferramenta-vgeo","ferramenta-nc-maker","ferramenta-sinal","mapa-risco","novidades","codigo-fonetico","sugestoes","received","history"];
 
 Deno.serve(async (req) => {
@@ -84,6 +84,7 @@ Deno.serve(async (req) => {
       if (error || bases?.length !== extraBaseIds.length) return respond({error:"Confira as bases adicionais."},400);
     }
     const attrs = { name, role, base_id: baseId, extra_base_ids:extraBaseIds, shift_id:body.shiftId || null, portal_tabs: tabs === undefined ? [] : [...new Set(tabs)],
+      ...(typeof body.chatVisible === "boolean" ? {chat_visible:body.chatVisible} : {}),
       tabs_configured: tabs !== undefined, ...(actions === undefined ? {} : { portal_actions:[...new Set(actions)] }) };
     if (action === "update") {
       const { data, error } = await admin.from("profiles").update(attrs).eq("id", id).in("role", roles).select(profileFields).single();

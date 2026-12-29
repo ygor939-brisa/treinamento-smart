@@ -159,24 +159,28 @@
     target.replaceChildren();
     if(!items.length) target.append(document.createTextNode("Nenhum material cadastrado."));
     for(const item of items){
-      const row=document.createElement("article");
-      const title=document.createElement("strong");title.textContent=item.title;
+      const row=document.createElement("details");
+      row.className="library-entry";
+      row.name="library-"+area;
+      const title=document.createElement("summary");title.textContent=item.title;
       const actions=document.createElement("div");actions.className="ops-actions";
       for(const [label,edit] of [["Editar",true],["Excluir",false]]) {
         const button=document.createElement("button");button.type="button";button.className="ops-secondary";button.textContent=label;
         button.onclick=async()=>{
           const table=context?"knowledge_entries":"portal_publications";
           if(edit) {
+            const previous=row.querySelector("form");
+            if (previous) { previous.querySelector("input").focus(); return; }
             const form=document.createElement("form");
             const name=document.createElement("input");name.value=item.title;name.required=true;name.setAttribute("aria-label","Título");
             const description=document.createElement("textarea");description.value=context?item.answer:item.description;description.setAttribute("aria-label",context?"Contexto":"Descrição");
             const submit=document.createElement("button");submit.textContent="Salvar alterações";
             const replace=document.createElement("input");
-            replace.type="file";replace.accept="application/pdf";replace.setAttribute("aria-label","PDF de substituição (opcional)");
+            replace.type="file";replace.accept=specs[area].pdf ? "application/pdf" : "image/png,image/jpeg,image/webp";
             form.append(name,description);
-            if (!context && specs[area].pdf) {
+            if (!context) {
               const label=document.createElement("label");
-              label.textContent="Substituir por outro PDF (opcional)";
+              label.textContent=specs[area].pdf ? "Substituir PDF (opcional)" : "Substituir imagem (opcional)";
               label.append(replace);form.append(label);
             }
             form.append(submit);row.append(form);name.focus();
@@ -184,7 +188,7 @@
               event.preventDefault();submit.disabled=true;
               try {
                 const values={title:name.value.trim(),[context?"answer":"description"]:description.value.trim()};
-                if (!context && specs[area].pdf && (item.legacy_key || item.object_path)) {
+                if (!context && (item.legacy_key || item.object_path)) {
                   await saveManual(item,values,replace.files[0]);
                 } else if (!context && item.file) {
                   const file=replace.files[0];
@@ -242,7 +246,7 @@
     dialog.className = "content-add-dialog ops-panel";
     const form = document.createElement("form");
     const context = area === "cosmo";
-    form.innerHTML = '<div class="ops-actions content-add-heading"><h2>' + spec.label + '</h2><button type="button" class="ops-secondary" data-close>Fechar</button></div>' +
+    form.innerHTML = '<div class="ops-dialog-header content-add-heading"><h2>' + spec.label + '</h2><button type="button" class="ops-close" aria-label="Fechar" data-close>×</button></div>' +
       (context ? '<p>Importe um manual com texto selecionável ou escreva uma orientação. Para salvar uma conversa, use o botão no próprio chat.</p>' : '') +
       '<label>Título<input name="title" minlength="2" maxlength="120" required /></label>' +
       (context ? '<label>Texto do contexto<textarea name="description" rows="5" maxlength="40000"></textarea></label>' : '<label>Descrição (opcional)<textarea name="description" rows="3" maxlength="1500"></textarea></label>') +
@@ -263,9 +267,19 @@
       const config=document.createElement("a");config.href="index.html#cosmo-config";config.className="primary-button";config.textContent="Configurar Cosmo";
       const chat=document.querySelector('[data-page="analista"]');chat.prepend(config);
       showLibrary(area,library).catch(console.error);
-    } else { dialog.append(form,heading,library);document.body.append(dialog); }
+    } else {
+      const managed=document.createElement("details");
+      managed.className="library-picker";
+      const label=document.createElement("summary");
+      label.textContent="Materiais cadastrados";
+      managed.append(label,library);
+      const dialogHeading=form.querySelector(".content-add-heading");
+      dialog.append(dialogHeading,managed,form);
+      document.body.append(dialog);
+      dialog.addEventListener("close",()=>{managed.open=false;});
+    }
     const notice = form.querySelector("[role=status]");
-    form.querySelector("[data-close]").onclick = () => dialog.close();
+    dialog.querySelector("[data-close]")?.addEventListener("click",()=>dialog.close());
     open.onclick = () => { notice.textContent = ""; dialog.showModal(); showLibrary(area,library).catch(error=>{notice.textContent=error.message;}); };
     form.addEventListener("submit",async event => {
       event.preventDefault();
@@ -294,8 +308,11 @@
     for(const button of [save,history]){button.type="button";button.className="primary-button";}
     const dialog=document.createElement("dialog");dialog.className="ops-panel content-add-dialog";
     const list=document.createElement("div");list.className="ops-list";
-    const close=document.createElement("button");close.type="button";close.textContent="Fechar";close.onclick=()=>dialog.close();
-    dialog.append(close,list);document.body.append(dialog);
+    const heading=document.createElement("div");heading.className="ops-dialog-header";
+    const title=document.createElement("h2");title.textContent="Minhas conversas";
+    const close=document.createElement("button");close.type="button";close.className="ops-close";
+    close.textContent="×";close.setAttribute("aria-label","Fechar");close.onclick=()=>dialog.close();
+    heading.append(title,close);dialog.append(heading,list);document.body.append(dialog);
     save.onclick=async()=>{
       const messages=currentCosmoConversation.slice(-30);
       const question=messages.find(message=>message.role==="user");

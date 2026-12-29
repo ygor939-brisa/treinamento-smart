@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Início | Portal SmartTech</title>
   <link rel="icon" type="image/png" href="assets/smart-risk-logo.png" />
-  <link rel="stylesheet" href="portal-workspace.css?v=mirror-viewer-v1" />
+  <link rel="stylesheet" href="portal-workspace.css?v=gestao-v1" />
 </head>
 <body class="ops-page">
   <main class="ops-shell">
@@ -91,7 +91,7 @@
             <button type="button" class="ops-secondary" data-zoom-out aria-label="Reduzir zoom">−</button>
             <button type="button" class="ops-secondary" data-zoom-in aria-label="Ampliar zoom">+</button>
             <button type="button" data-mirror-pdf>Gerar PDF</button>
-            <button type="button" class="ops-secondary" data-mirror-close autofocus>Fechar</button>
+            <button type="button" class="ops-close" data-mirror-close aria-label="Fechar" autofocus>×</button>
           </div>
           <p class="mirror-status" role="status"></p>
           <div class="mirror-scroll" tabindex="0" aria-label="Página do manual">
@@ -107,7 +107,7 @@
           <div id="userDirectory" class="ops-list"></div>
         </section>
         <dialog class="ops-panel content-add-dialog" id="userEditor">
-          <div class="ops-actions"><h2 id="userFormTitle">Criar usuário</h2><button id="closeUserEditor" type="button" class="ops-secondary">Fechar</button></div>
+          <div class="ops-dialog-header"><h2 id="userFormTitle">Criar usuário</h2><button id="closeUserEditor" type="button" class="ops-close" aria-label="Fechar">×</button></div>
           <form id="accessForm">
             <div class="ops-form-grid">
               <label>Nome<input name="name" minlength="2" maxlength="80" required /></label>
@@ -118,6 +118,7 @@
               <label>Bases adicionais<select name="extraBases" multiple size="4"></select></label>
               <label>Plantão do supervisor<select name="staffShift"></select></label>
             </div>
+            <fieldset><legend>Chat interno</legend><div class="ops-checks"><label><input type="checkbox" name="chatVisible" /> Mostrar no chat mesmo como operador</label></div></fieldset>
             <fieldset><legend>Abas disponíveis</legend><div class="ops-checks" id="tabOptions"></div></fieldset>
             <fieldset><legend>Permissões de adicionar</legend><div class="ops-checks" id="actionOptions"></div></fieldset>
             <div class="ops-actions"><button id="userSave">Criar usuário</button><button class="ops-secondary" id="newUser" type="button" hidden>Novo usuário</button></div>
@@ -135,9 +136,10 @@
   <script src="supabase-config.js"></script>
   <script src="supabase-client.js?v=workflows-v2"></script>
   <script src="portal-access.js?v=workflows-v2"></script>
-  <script src="portal-management.js?v=workflows-v2"></script>
-  <script src="operacoes.js?v=workflows-v2"></script>
+  <script src="portal-management.js?v=gestao-v1"></script>
+  <script src="operacoes.js?v=gestao-v1"></script>
   <script src="assets/vendor/pdf-lib.min.js"></script>
   <script src="portal-mirror.js?v=1"></script>
+  <script src="portal-team-chat.js?v=1"></script>
 </body>
 </html>

@@ -12,18 +12,20 @@ window.renderSmartManagement = async (view, target, session) => {
   const unwrap = ({data,error}) => { if (error) throw error; return data; };
   const make = (tag,text) => { const node = document.createElement(tag);node.textContent=text;return node; };
   const format = date => new Date(date).toLocaleString("pt-BR",{timeZone:"America/Sao_Paulo"});
-  target.innerHTML = '<section class="ops-panel"><div class="ops-actions"><button type="button" data-mode="summary" hidden>Dashboard</button><button type="button" data-mode="history">Ver histórico</button><button type="button" data-mode="new" hidden>Adicionar registro</button></div><p role="status">Carregando dados…</p><div class="ops-form-grid"><label hidden data-kind>Indicador<select name="kind"><option value="faltas">Faltas</option><option value="extras">Extras</option></select></label><label>Nome<input name="search" type="search"></label><label>Data<input name="date" type="date"></label><label>Plantão<select name="filterShift"></select></label></div><div data-metrics class="ops-grid"></div><div data-records class="ops-list"></div></section><dialog class="ops-panel content-add-dialog"><div class="ops-actions"><h2 data-title></h2><button type="button" class="ops-secondary" data-close>Fechar</button></div><div data-detail></div><form hidden><div class="ops-form-grid"><label>Nome do operador<input name="operator_name" minlength="2" maxlength="100" required></label><label>Plantão<select name="shift_id" required></select></label><label>Data e hora<input type="datetime-local" name="event_at" required></label></div><fieldset data-absence hidden><legend>Detalhes da falta</legend><div class="ops-form-grid"><label>Quantidade<input name="quantity" type="number" min="1" max="365" value="1"></label><label>Comunicação<select name="communicated"><option value="true">Comunicada</option><option value="false">Não comunicada</option></select></label></div><label>Motivo<textarea name="reason" maxlength="2000" rows="3"></textarea></label></fieldset><fieldset data-swap hidden><legend>Com quem foi feita a troca</legend><div class="ops-form-grid"><label>Nome<input name="partner_name" maxlength="100"></label><label>Plantão<select name="partner_shift_id"></select></label><label>Data e hora<input type="datetime-local" name="partner_at"></label></div></fieldset><p data-error role="status"></p><button>Salvar registro</button></form></dialog>';
+  target.innerHTML = '<section class="ops-panel"><div class="management-toolbar"><div data-kind hidden class="management-switch" role="group" aria-label="Indicador"><button type="button" data-kind-value="faltas" aria-pressed="true">Faltas</button><button type="button" data-kind-value="extras" aria-pressed="false">Extras</button></div><button type="button" data-mode="new" hidden></button></div><p role="status">Carregando dados…</p><div class="ops-form-grid"><label>Nome<input name="search" type="search"></label><label>Data<input name="date" type="date"></label><label>Plantão<select name="filterShift"></select></label></div><div data-metrics class="ops-grid management-metrics"></div><div data-charts class="management-charts"></div><div data-records class="ops-list"></div></section><dialog class="ops-panel content-add-dialog"><div class="ops-dialog-header"><h2 data-title></h2><button type="button" class="ops-close" aria-label="Fechar" data-close>×</button></div><div data-detail></div><form hidden><div class="ops-form-grid"><label>Nome do operador<input name="operator_name" minlength="2" maxlength="100" required></label><label>Plantão<select name="shift_id" required></select></label><label>Data e hora<input type="datetime-local" name="event_at" required></label></div><fieldset data-absence hidden><legend>Detalhes da falta</legend><div class="ops-form-grid"><label>Quantidade<input name="quantity" type="number" min="1" max="365" value="1"></label><label>Comunicação<select name="communicated"><option value="true">Comunicada</option><option value="false">Não comunicada</option></select></label></div><label>Motivo<textarea name="reason" maxlength="2000" rows="3"></textarea></label></fieldset><fieldset data-swap hidden><legend>Com quem foi feita a troca</legend><div class="ops-form-grid"><label>Nome<input name="partner_name" maxlength="100"></label><label>Plantão<select name="partner_shift_id"></select></label><label>Data e hora<input type="datetime-local" name="partner_at"></label></div></fieldset><p data-error role="status"></p><button>Salvar registro</button></form></dialog>';
   const q = selector => target.querySelector(selector);
   const status = q("[role=status]"), dialog = q("dialog"), form = q("form");
   const search = q("[name=search]"), date = q("[name=date]"), filter = q("[name=filterShift]");
   const show = (id,value) => { q(id).hidden = !value; };
   const shifts = unwrap(await db.from("operation_shifts").select("id,name,archived_at").order("name"));
+  if (!dialog.isConnected) return;
   const fill = (select, first) => select.replaceChildren(new Option(first,""),...shifts.map(s=>new Option(s.name,s.id)));
   const shiftName = id => shifts.find(s=>s.id===id)?.name || "Plantão";
   fill(filter,"Todos os plantões");
   for (const name of ["shift_id","partner_shift_id"]) fill(form.elements[name],"Selecione");
   show("[data-mode=new]",writable);
-  show("[data-mode=summary]",dashboard);
+  const addLabel = {faltas:"Incluir falta",extras:"Incluir extra",trocas:"Incluir troca"};
+  q("[data-mode=new]").textContent = addLabel[kind] || "";
   show("[data-kind]",dashboard);
   q("[data-close]").onclick=()=>dialog.close();
   function canEdit(row) {
@@ -32,7 +34,7 @@ window.renderSmartManagement = async (view, target, session) => {
   const local = date => date ? new Date(Date.parse(date)-10800000).toISOString().slice(0,16) : "";
   function open(row, change = false) {
     editing = row;
-    q("[data-title]").textContent = change ? (row ? "Editar registro":"Adicionar registro") : row.operator_name;
+    q("[data-title]").textContent = change ? (row ? "Editar registro" : addLabel[kind]) : row.operator_name;
     const detail = q("[data-detail]");
     detail.replaceChildren();
     detail.hidden=change;
@@ -69,11 +71,27 @@ window.renderSmartManagement = async (view, target, session) => {
     const metrics=q("[data-metrics]");
     metrics.replaceChildren();
     if(dashboard) {
-      const now=new Date(), monday=new Date(now);monday.setDate(now.getDate()-(now.getDay()+6)%7);monday.setHours(0,0,0,0);
-      for(const [label,start] of [["Semana",monday],["Mês",new Date(now.getFullYear(),now.getMonth(),1)],["Ano",new Date(now.getFullYear(),0,1)]]) {
-        const card=make("div","");card.className="ops-card";card.append(make("strong",label),make("span",String(filtered.filter(r=>Date.parse(r.event_at)>=+start && Date.parse(r.event_at)<=+now).reduce((total,r)=>total+r.quantity,0))));metrics.append(card);
+      const today = new Intl.DateTimeFormat("sv-SE",{timeZone:"America/Sao_Paulo"}).format(new Date());
+      const reference = date.value || today;
+      const monday = new Date(reference + "T12:00:00Z");
+      monday.setUTCDate(monday.getUTCDate() - (monday.getUTCDay() + 6) % 7);
+      const periods = [
+        ["Semana",monday.toISOString().slice(0,10)],
+        ["Mês",reference.slice(0,7) + "-01"],
+        ["Ano",reference.slice(0,4) + "-01-01"]
+      ];
+      for (const [label,start] of periods) {
+        const total = filtered.reduce((count,row) => {
+          const day = local(row.event_at).slice(0,10);
+          return day >= start && day <= reference ? count + row.quantity : count;
+        },0);
+        const card = make("div","");
+        card.className = "ops-card";
+        card.append(make("strong",label),make("span",String(total)));
+        metrics.append(card);
       }
     }
+    if (dashboard) renderCharts(filtered);
     status.textContent=filtered.length + (filtered.length===1?" registro":" registros");
     const list=q("[data-records]");list.replaceChildren();
     for(const row of filtered) {
@@ -81,6 +99,48 @@ window.renderSmartManagement = async (view, target, session) => {
       card.append(make("strong",row.operator_name),make("small",shiftName(row.shift_id)+" · "+format(row.event_at)),button);list.append(card);
     }
     if(!filtered.length) list.append(make("p","Nenhum registro encontrado."));
+  }
+  function renderCharts(rows) {
+    const year = date.value.slice(0,4) || new Intl.DateTimeFormat("pt-BR",{year:"numeric",timeZone:"America/Sao_Paulo"}).format(new Date());
+    const months = Array(12).fill(0);
+    const groups = new Map();
+    for (const row of rows) {
+      const day = local(row.event_at);
+      if (day.startsWith(year + "-")) months[Number(day.slice(5,7)) - 1] += row.quantity;
+      groups.set(row.shift_id,(groups.get(row.shift_id) || 0) + row.quantity);
+    }
+    function chart(title, data, layout) {
+      const panel = make("section","");
+      panel.className = "management-chart";
+      panel.append(make("h2",title));
+      if (!data.some(([,value]) => value > 0)) {
+        panel.append(make("p","Sem registros para os filtros escolhidos."));
+        if (layout !== "chart-months") return panel;
+      }
+      const list = make("ul","");
+      list.className = layout;
+      const max = Math.max(1,...data.map(([,value]) => value));
+      for (const [label,value] of data) {
+        const item = make("li","");
+        item.style.setProperty("--amount", (value / max) * 100 + "%");
+        const bar = make("span","");
+        bar.className = "chart-bar";
+        bar.setAttribute("aria-hidden","true");
+        const track = make("div","");
+        track.className = "chart-track";
+        track.append(bar);
+        item.append(make("span",label),track,make("strong",String(value)));
+        list.append(item);
+      }
+      panel.append(list);
+      return panel;
+    }
+    const labels = ["Jan","Fev","Mar","Abr","Mai","Jun","Jul","Ago","Set","Out","Nov","Dez"];
+    const shiftsByTotal = [...groups].sort((a,b) => b[1]-a[1]).map(([id,value]) => [shiftName(id),value]);
+    q("[data-charts]").replaceChildren(
+      chart("Evolução mensal · " + year,months.map((value,index) => [labels[index],value]),"chart-months"),
+      chart(kind === "faltas" ? "Faltas por plantão" : "Extras por plantão",shiftsByTotal,"chart-shifts")
+    );
   }
   async function load() {
     const current=++sequence;
@@ -90,7 +150,7 @@ window.renderSmartManagement = async (view, target, session) => {
       let query=db.from("staff_events").select("*").eq("kind",kind).order("event_at",{ascending:false}).order("id").range(offset,offset+499);
       if(fixedShift && profile.shift_id) query=query.eq("shift_id",profile.shift_id);
       const page=unwrap(await query);
-      if(current!==sequence) return;
+      if (current !== sequence || !dialog.isConnected) return;
       all.push(...page);
       if(page.length<500) break;
     }
@@ -117,9 +177,17 @@ window.renderSmartManagement = async (view, target, session) => {
     finally {button.disabled=false;}
   };
   q("[data-mode=new]").onclick=()=>{if(fixedShift && !profile.shift_id){status.textContent="Peça à coordenação para vincular um plantão à sua conta.";return;}open(null,true);};
-  q("[data-mode=history]").onclick=()=>q("[data-records]").scrollIntoView({block:"start"});
-  q("[data-mode=summary]").onclick=()=>q("[data-metrics]").scrollIntoView({block:"start"});
-  q("[name=kind]").onchange=event=>{kind=event.target.value;load().catch(report);};
+  const toggles = [...target.querySelectorAll("[data-kind-value]")];
+  for (const toggle of toggles) {
+    toggle.onclick = () => {
+      if (kind === toggle.dataset.kindValue) return;
+      kind = toggle.dataset.kindValue;
+      for (const button of toggles) button.setAttribute("aria-pressed",String(button === toggle));
+      records = [];
+      render();
+      load().catch(report);
+    };
+  }
   for(const input of [search,date,filter]) input.oninput=render;
   await load().catch(report);
 };
