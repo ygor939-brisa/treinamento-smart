@@ -58,6 +58,17 @@ nav.main-nav .guest-handover:not([open]) .nav-tools-menu { display:none; }
 .content-add-dialog { width:min(640px,calc(100% - 24px)); max-height:calc(100vh - 36px); color:#13243d; overflow:auto; }
 .content-add-dialog::backdrop { background:#101e3280; }
 .ops-panel dialog[open], .content-add-dialog[open] { display:block; }
+.mirror-card { display:grid; align-content:start; gap:12px; margin:0; }
+.mirror-card > img { width:100%; height:76px; object-fit:contain; background:#f3f6fa; border-radius:8px; padding:12px; }
+.mirror-card h2, .mirror-viewer h2 { margin:0; }
+.mirror-actions { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+.mirror-viewer { width:min(900px, calc(100% - 24px)); max-height:calc(100dvh - 24px); color:#13243d; }
+.mirror-viewer[open] { display:flex; flex-direction:column; gap:12px; }
+.mirror-viewer::backdrop { background:#08182bc7; }
+.mirror-scroll { min-height:0; overflow:auto; background:#e8eef5; border:1px solid #cbd8e7; border-radius:8px; }
+.mirror-document { display:block; width:100%; max-width:none; height:auto; }
+.mirror-status { margin:0; }
+.mirror-status:empty { display:none; }
 #managementView [data-metrics] { margin-top:16px; }
 #managementView [data-metrics] .ops-card { justify-content:space-between; }
 #managementView [data-metrics] .ops-card span { text-align:right; font-size:1.8rem; font-weight:700; }

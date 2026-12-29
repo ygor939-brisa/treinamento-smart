@@ -728,7 +728,7 @@ function builtinManuals() {
     const fallback = manuals.find(item=>item.id===(keyboardManualMap[tech.id] || tech.id));
     if(original) add("keyboard",tech.id,{...original,imported:true});
     else if(fallback) add("keyboard",tech.id,fromLegacy(fallback));
-    if(procedures[tech.id]) add("keyboard",tech.id,{title:"Procedimentos Smart Risk · "+tech.name,procedureSteps:procedures[tech.id]},"procedure");
+    if(procedures[tech.id]) add("keyboard",tech.id,{title:"Manual de procedimentos · "+tech.name,procedureSteps:procedures[tech.id]},"procedure");
   }
   for(const tech of softwareTechnologies) {
     const original=importedTechnologyManual(tech.id);
@@ -739,7 +739,7 @@ function builtinManuals() {
   return entries;
 }
 async function renderManualCatalog(category, grid, search, emptyId) {
-  const items = await listPortalMaterials();
+  const items = (await listPortalMaterials()).filter(hasAvailableProcedure);
   const term = document.getElementById(search).value.trim().toLocaleLowerCase("pt-BR");
   const keyboard = category==="keyboard";
   const catalog = keyboard ? keyboardCatalog() : softwareTechnologies;
@@ -771,9 +771,14 @@ document.getElementById("manualSearch").addEventListener("input", renderManuals)
 document.getElementById("technologyManualSearch").addEventListener("input", renderTechnologyManuals);
 
 const manualDialog = document.getElementById("manualDialog");
+function hasAvailableProcedure(item) {
+  return item.category !== "keyboard" || item.document_kind !== "procedure" ||
+    ["positron", "omnilink"].includes(item.technology);
+}
+
 async function openStoredManual(id) {
   const item = (await listPortalMaterials()).find(entry => entry.id === id);
-  if (!item) return;
+  if (!item || !hasAvailableProcedure(item)) return;
   if (!item.url && item.pages) {
     openPageManual({...item,id:item.source_id || item.id});
     return;
@@ -960,17 +965,18 @@ async function keyboardProcedurePdf(source) {
 function addManualPdfActions(source, original = "", target = document.querySelector("#dialogContent .dialog-body")) {
   const container = document.createElement("div");
   container.className = "manual-pdf-buttons";
+  if (!hasAvailableProcedure(source)) return;
+  const label = source.document_kind === "procedure" ? "Gerar PDF do procedimento" : "Gerar PDF do manual";
   const actions = [
-    [source.document_kind === "procedure" ? "Gerar PDF do procedimento" : "Gerar PDF do manual", source.title, async () => {
+    [label, source.title, async () => {
       if (typeof original !== "string") return original;
       if (!original) return source.procedureSteps ? keyboardProcedurePdf(source) : keyboardManualPdf({...source,id:source.source_id || source.id});
       const response = await fetch(original);
       if (!response.ok) throw new Error("PDF indisponível.");
       return response.blob();
     }],
-    ["Gerar manual de procedimentos", "Procedimentos Smart Risk - " + source.title, () => keyboardProcedurePdf({...source,id:source.source_id || source.id})],
   ];
-  for (const [label, filename, generate] of (source.document_kind === "procedure" ? actions.slice(0,1) : actions)) {
+  for (const [label, filename, generate] of actions) {
     const button = document.createElement("button");
     button.type = "button";
     button.textContent = label;

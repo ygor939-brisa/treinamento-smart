@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Início | Portal SmartTech</title>
   <link rel="icon" type="image/png" href="assets/smart-risk-logo.png" />
-  <link rel="stylesheet" href="portal-workspace.css?v=workflows-v2" />
+  <link rel="stylesheet" href="portal-workspace.css?v=mirror-viewer-v1" />
 </head>
 <body class="ops-page">
   <main class="ops-shell">
@@ -49,10 +49,55 @@
         </div>
       </section>
       <section data-view="espelhamento" class="ops-grid" hidden>
-        <a class="ops-card" target="_blank" rel="noopener" href="assets/portal-guides/omnilink.png">Omnilink</a>
-        <a class="ops-card" target="_blank" rel="noopener" href="assets/portal-guides/autotrac.png">Autotrac</a>
-        <a class="ops-card" target="_blank" rel="noopener" href="assets/portal-guides/onixsat.png">OnixSat</a>
-        <a class="ops-card" target="_blank" rel="noopener" href="assets/portal-guides/sascar.png">Sascar</a>
+        <article class="ops-panel mirror-card" data-guide="omnilink">
+          <img src="assets/systems/omnilink.png" alt="" />
+          <h2>Omnilink</h2>
+          <div class="mirror-actions">
+            <button type="button" data-mirror-open>Visualizar</button>
+            <button type="button" class="ops-secondary" data-mirror-pdf>Gerar PDF</button>
+          </div>
+          <p class="mirror-status" role="status"></p>
+        </article>
+        <article class="ops-panel mirror-card" data-guide="autotrac">
+          <img src="assets/systems/autotrac.png" alt="" />
+          <h2>Autotrac</h2>
+          <div class="mirror-actions">
+            <button type="button" data-mirror-open>Visualizar</button>
+            <button type="button" class="ops-secondary" data-mirror-pdf>Gerar PDF</button>
+          </div>
+          <p class="mirror-status" role="status"></p>
+        </article>
+        <article class="ops-panel mirror-card" data-guide="onixsat">
+          <img src="assets/systems/onixsat.png" alt="" />
+          <h2>OnixSat</h2>
+          <div class="mirror-actions">
+            <button type="button" data-mirror-open>Visualizar</button>
+            <button type="button" class="ops-secondary" data-mirror-pdf>Gerar PDF</button>
+          </div>
+          <p class="mirror-status" role="status"></p>
+        </article>
+        <article class="ops-panel mirror-card" data-guide="sascar">
+          <img src="assets/systems/sascar.png" alt="" />
+          <h2>Sascar</h2>
+          <div class="mirror-actions">
+            <button type="button" data-mirror-open>Visualizar</button>
+            <button type="button" class="ops-secondary" data-mirror-pdf>Gerar PDF</button>
+          </div>
+          <p class="mirror-status" role="status"></p>
+        </article>
+        <dialog id="mirrorViewer" class="ops-panel mirror-viewer" aria-labelledby="mirrorTitle">
+          <h2 id="mirrorTitle">Espelhamento</h2>
+          <div class="mirror-actions">
+            <button type="button" class="ops-secondary" data-zoom-out aria-label="Reduzir zoom">−</button>
+            <button type="button" class="ops-secondary" data-zoom-in aria-label="Ampliar zoom">+</button>
+            <button type="button" data-mirror-pdf>Gerar PDF</button>
+            <button type="button" class="ops-secondary" data-mirror-close autofocus>Fechar</button>
+          </div>
+          <p class="mirror-status" role="status"></p>
+          <div class="mirror-scroll" tabindex="0" aria-label="Página do manual">
+            <img class="mirror-document" alt="" />
+          </div>
+        </dialog>
       </section>
       <div data-view="faltas faltas-geral extras trocas gestao-dashboard" id="managementView" hidden></div>
       <div data-view="users" class="ops-grid" hidden>
@@ -92,5 +137,7 @@
   <script src="portal-access.js?v=workflows-v2"></script>
   <script src="portal-management.js?v=workflows-v2"></script>
   <script src="operacoes.js?v=workflows-v2"></script>
+  <script src="assets/vendor/pdf-lib.min.js"></script>
+  <script src="portal-mirror.js?v=1"></script>
 </body>
 </html>
