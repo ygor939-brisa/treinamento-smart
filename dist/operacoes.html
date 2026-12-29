@@ -39,14 +39,10 @@
         </form>
         <div id="baseList" class="ops-list"></div>
         <div id="shiftSettings" hidden>
-          <h2>Plantões por base</h2>
+          <h2>Plantões</h2>
+          <p class="ops-muted">A mesma lista de plantões vale para todas as bases.</p>
           <form id="shiftForm">
-            <div class="ops-form-grid">
-              <label>Base<select name="base" required></select></label>
-              <label>Nome do plantão<input name="name" required minlength="2" maxlength="80" /></label>
-              <label>Início (opcional)<input name="starts" type="time" /></label>
-              <label>Fim (opcional)<input name="ends" type="time" /></label>
-            </div>
+            <label>Nome do plantão<input name="name" required minlength="2" maxlength="80" /></label>
             <button>Cadastrar plantão</button>
           </form>
           <div class="ops-list" id="shiftList"></div>
@@ -85,6 +81,6 @@
   <script src="supabase-config.js"></script>
   <script src="supabase-client.js?v=20261229"></script>
   <script src="portal-access.js?v=20261229"></script>
-  <script src="operacoes.js?v=20261229"></script>
+  <script src="operacoes.js?v=global-shifts-v1"></script>
 </body>
 </html>

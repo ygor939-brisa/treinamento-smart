@@ -56,9 +56,9 @@ Deno.serve(async (req) => {
     const limitedRole = operationalRoles.includes(role);
     if (limitedRole && !baseId) return respond({ error: "Cadastre e selecione uma base para Operador ou Supervisor." }, 400);
     if (baseId) {
-      const { data: base, error: baseError } = await scoped.from("operation_bases").select("id").eq("id", baseId).maybeSingle();
+      const { data: base, error: baseError } = await scoped.from("operation_bases").select("id").eq("id", baseId).is("archived_at",null).maybeSingle();
       if (baseError) throw baseError;
-      if (!base) return respond({ error: "A base selecionada não existe." }, 400);
+      if (!base) return respond({ error: "Selecione uma base ativa." }, 400);
     }
     const allowed = [...commonTabs, ...(role !== "supervisor" ? ["register"] : []), ...(!limitedRole ? ["bases","users"] : []), ...(role === "admin" ? ["content"] : [])];
     if (tabs !== undefined && (!Array.isArray(tabs) || !tabs.every((tab) => allowed.includes(tab)))) {

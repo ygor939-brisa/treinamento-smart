@@ -25,23 +25,15 @@
   const canAdd = area => portal.canPublish(area,profile);
   const entryForm = get("handoverForm");
   const shiftSelect = entryForm.elements.shift;
-  function showShifts() {
-    const matching = shifts.filter(shift => shift.base_id === entryForm.elements.base.value);
-    const selected = shiftSelect.value;
-    shiftSelect.replaceChildren(new Option(matching.length ? "Selecione o plantão" : "Nenhum plantão cadastrado nesta base",""), ...matching.map(shift => new Option(shift.name,shift.id)));
-    if (matching.some(shift => shift.id === selected)) shiftSelect.value = selected;
-  }
   async function loadShifts() {
-    shifts = unwrap(await db.from("operation_shifts").select("id,name,base_id,starts_at,ends_at").order("name"));
-    showShifts();
-    get("shiftList").replaceChildren(...shifts.map(shift => {
-      const row = document.createElement("article");
-      const hours = [shift.starts_at,shift.ends_at].filter(Boolean).map(time => time.slice(0,5)).join(" às ");
-      row.append(text("strong",shift.name),text("small",[bases.find(base => base.id === shift.base_id)?.name,hours].filter(Boolean).join(" · ")));
-      return row;
-    }));
+    shifts = unwrap(await db.from("operation_shifts").select("id,name,archived_at").order("name"));
+    const selected = shiftSelect.value;
+    const available = shifts.filter(shift => !shift.archived_at);
+    shiftSelect.replaceChildren(new Option(available.length ? "Selecione o plantão" : "Nenhum plantão cadastrado",""),
+      ...available.map(shift => new Option(shift.name,shift.id)));
+    if (available.some(shift => shift.id === selected)) shiftSelect.value = selected;
+    if (canAdd("shifts")) renderCatalog("shiftList",shifts,"operation_shifts","plantão",loadShifts);
   }
-  entryForm.elements.base.onchange = showShifts;
   get("addHandoverVehicle").onclick = () => {
     const container = get("handoverVehicles");
     if (container.childElementCount >= 50) { message("O limite é de 50 veículos por passagem."); return; }
@@ -98,26 +90,83 @@
     }
   }
 
-  function fillBase(select, includeBlank = false) {
+  function fillBase(select,{includeBlank = false, includeArchived = false} = {}) {
     const previous = select.value;
-    const options = bases.map(({id,name}) => new Option(name,id));
+    const available = includeArchived ? bases : bases.filter(base => !base.archived_at);
+    const options = available.map(({id,name,archived_at}) => new Option(archived_at ? name + " (arquivada)" : name,id));
     if (includeBlank) options.unshift(new Option("Sem base vinculada",""));
     select.replaceChildren(...options);
     if (options.some(option => option.value === previous)) select.value = previous;
   }
 
-  async function loadBases() {
-    if (!bases) bases = unwrap(await db.from("operation_bases").select("id,name").order("name"));
-    fillBase(get("historyBase"));
-    fillBase(get("handoverForm").elements.base);
-    fillBase(access.elements.base,true);
-    fillBase(get("shiftForm").elements.base);
-    const items = bases.map(base => {
-      const article = document.createElement("article");
-      article.append(text("strong",base.name));
-      return article;
-    });
-    get("baseList").replaceChildren(...items);
+  function renderCatalog(targetId,items,table,label,reload) {
+    const target = get(targetId);
+    target.replaceChildren();
+    if (!items.length) target.append(text("p","Nenhum item cadastrado."));
+    for (const item of items) {
+      const row = document.createElement("article");
+      const actions = document.createElement("div");
+      actions.className = "ops-actions";
+      row.append(text("strong",item.name),actions);
+      if (item.archived_at) row.insertBefore(text("small","Arquivado · disponível no histórico"),actions);
+
+      async function update(values) {
+        unwrap(await db.from(table).update(values).eq("id",item.id).select("id").single());
+        await reload();
+      }
+      const edit = text("button","Editar");
+      const archive = text("button",item.archived_at ? "Restaurar" : "Excluir");
+      for (const button of [edit,archive]) {
+        button.type = "button";
+        button.className = "ops-secondary";
+      }
+      if (!item.archived_at) actions.append(edit);
+      actions.append(archive);
+
+      edit.onclick = () => {
+        const form = document.createElement("form");
+        const labelElement = text("label","Novo nome");
+        const field = document.createElement("input");
+        field.value = item.name;
+        field.required = true;
+        field.minLength = 2;
+        field.maxLength = 80;
+        labelElement.append(field);
+        const controls = document.createElement("div");
+        controls.className = "ops-actions";
+        const save = text("button","Salvar nome");
+        const cancel = text("button","Cancelar");
+        cancel.type = "button";
+        cancel.className = "ops-secondary";
+        controls.append(save,cancel);
+        form.append(labelElement,controls);
+        row.replaceChildren(form);
+        field.focus();
+        cancel.onclick = () => { renderCatalog(targetId,items,table,label,reload); };
+        form.onsubmit = async event => {
+          event.preventDefault();
+          save.disabled = true;
+          try { await update({name:field.value.trim()}); message("Nome atualizado."); }
+          catch (error) { report(error); save.disabled = false; }
+        };
+      };
+      archive.onclick = async () => {
+        const restore = Boolean(item.archived_at);
+        if (!restore && !confirm('Excluir "' + item.name + '" da lista de ' + (label === "base" ? "bases" : "plantões") + ' disponíveis? O histórico será preservado.')) return;
+        archive.disabled = true;
+        try { await update({archived_at:restore ? null : new Date().toISOString()}); message(restore ? "Item restaurado." : "Item retirado da lista de novos registros."); }
+        catch (error) { report(error); archive.disabled = false; }
+      };
+      target.append(row);
+    }
+  }
+
+  async function loadBases(refresh = false) {
+    if (!bases || refresh) bases = unwrap(await db.from("operation_bases").select("id,name,archived_at").order("name"));
+    fillBase(get("historyBase"),{includeArchived:true});
+    fillBase(entryForm.elements.base);
+    fillBase(access.elements.base,{includeBlank:true});
+    if (can("bases")) renderCatalog("baseList",bases,"operation_bases","base",() => loadBases(true));
   }
 
   async function loadHistory() {
@@ -282,13 +331,12 @@
   if (can("bases")) bind("baseForm",async (data,form) => {
     unwrap(await db.from("operation_bases").insert({name:data.get("name").trim()}));
     form.reset();
-    bases = null;
-    await loadBases();
+    await loadBases(true);
     message("Base cadastrada.");
   });
   get("shiftSettings").hidden = !canAdd("shifts");
   if (canAdd("shifts")) bind("shiftForm",async (data,form) => {
-    unwrap(await db.from("operation_shifts").insert({base_id:data.get("base"),name:data.get("name").trim(),starts_at:data.get("starts") || null,ends_at:data.get("ends") || null}));
+    unwrap(await db.from("operation_shifts").insert({name:data.get("name").trim()}));
     form.elements.name.value = "";
     await loadShifts();
     message("Plantão cadastrado.");
