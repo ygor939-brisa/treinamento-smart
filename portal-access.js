@@ -25,10 +25,11 @@
       page("novidades","Novidades","news","Acompanhe os avisos do portal."),
       page("codigo-fonetico","Código fonético","phonetic-code","Consulte os códigos de comunicação."),
       page("sugestoes","Sugestões","suggestion","Envie sugestões à equipe."),
+      ops("sugestoes-recebidas","Sugestões recebidas","news","Consulte quem enviou cada sugestão."),
     ] },
     { label:"Gestão", icon:"users-manage", items:[
-      ops("faltas","Controle de faltas","news","Faltas do seu plantão."),
-      ops("faltas-geral","Histórico de faltas","history","Faltas de todos os plantões."),
+      ops("faltas","Faltas","news","Faltas do seu plantão."),
+      ops("faltas-geral","Faltas","history","Consulte as faltas de todos os plantões."),
       ops("extras","Extras de plantão","suggestion","Registro e histórico de extras."),
       ops("trocas","Trocas de plantão","handover","Registro e histórico de trocas."),
       ops("gestao-dashboard","Dashboard","technology","Totais de faltas e extras."),
@@ -48,7 +49,7 @@
     if (["faltas-geral","extras","trocas"].includes(id)) return role !== "operator";
     if (id === "gestao-dashboard") return manager(role);
     if (id === "register") return role !== "supervisor";
-    if (id === "content") return role === "admin";
+    if (["content","sugestoes-recebidas"].includes(id)) return role === "admin";
     if (["users","bases"].includes(id)) return manager(role);
     return true;
   };

@@ -167,115 +167,156 @@
     workspace.menu.append(entry);
 
     const {dialog,title} = makeDialog("Chat interno");
-    const back = button("← Contatos","ops-secondary");
-    const status = el("p");
+    dialog.classList.add("team-chat-dock");
+    const minimize=button("−","ops-close");
+    minimize.setAttribute("aria-label","Minimizar chat");
+    dialog.querySelector(".ops-close").before(minimize);
+    const restore=button("Chat interno","team-chat-restore");
+    restore.hidden=true;
+    document.body.append(restore);
+    const back=button("← Contatos","ops-secondary");
+    const status=el("p");
     status.setAttribute("role","status");
-    const contacts = el("div",null,"team-contacts");
-    const messages = el("div",null,"team-messages");
+    const contacts=el("div",null,"team-contacts");
+    const messages=el("div",null,"team-messages");
     messages.setAttribute("aria-label","Mensagens");
-    messages.tabIndex = 0;
-    const form = el("form");
-    form.innerHTML = '<label>Mensagem<textarea name="body" rows="2" maxlength="2000" required></textarea></label><button type="submit">Enviar</button>';
+    messages.tabIndex=0;
+    const form=el("form");
+    form.innerHTML='<label>Mensagem<textarea name="body" rows="2" maxlength="2000" required></textarea></label><button type="submit">Enviar</button>';
     dialog.append(back,status,contacts,messages,form);
-    const roles = {admin:"Administração",coordinator:"Coordenação",supervisor:"Supervisão",operator:"Operação"};
-    let peer = null;
-    let currentMessages = "";
-    let request = 0;
-    const value = ({data,error}) => {
-      if (error) throw error;
-      return data;
-    };
+    const roles={admin:"Administração",coordinator:"Coordenação",supervisor:"Supervisão",operator:"Operação"};
+    let peer=null, minimized=false, currentKey=null, refreshing=false, upcoming=false, unread=0;
+    const reported=new Map();
+    const value=({data,error})=>{if(error)throw error;return data;};
+
+    function badge() {
+      entry.textContent="Chat interno"+(unread?" ("+unread+")":"");
+      restore.textContent=(peer?.name || "Chat interno")+(unread?" · "+unread:"");
+      const cleanTitle=document.title.replace(/^\(\d+\) /,"");
+      const next=unread?"("+unread+") "+cleanTitle:cleanTitle;
+      if(document.title!==next)document.title=next;
+    }
+    const titleTag=document.querySelector("title");
+    if(titleTag) new MutationObserver(badge).observe(titleTag,{childList:true,characterData:true,subtree:true});
+
+    function open() {
+      if(!dialog.open)dialog.show();
+      minimized=false;
+      restore.hidden=true;
+    }
+    function show(contact, focus=false) {
+      peer=contact;
+      currentKey=null;
+      const initials=contact?.name.trim().split(/\s+/).slice(0,2).map(word=>word[0].toUpperCase()).join("");
+      title.textContent=contact ? initials+" · "+contact.name : "Chat interno";
+      back.hidden=messages.hidden=form.hidden=!contact;
+      contacts.hidden=Boolean(contact);
+      messages.replaceChildren();
+      form.reset();
+      status.textContent="Carregando…";
+      refresh();
+      if(focus && contact)form.elements.body.focus();
+    }
+    function renderContacts(rows) {
+      const focused=document.activeElement?.dataset.contact;
+      contacts.replaceChildren();
+      for(const contact of rows.filter(row=>row.online || row.unread>0 || row.has_conversation)) {
+        const control=button("","ops-secondary team-contact");
+        control.dataset.contact=contact.id;
+        const initials=contact.name.trim().split(/\s+/).slice(0,2).map(word=>word[0].toUpperCase()).join("");
+        const avatar=el("span",initials || "•","team-avatar "+contact.role);
+        avatar.setAttribute("aria-hidden","true");
+        const description=el("span");
+        description.append(el("strong",contact.name),el("small",(roles[contact.role] || contact.role)+(contact.online?" · Disponível":" · Offline")));
+        control.append(avatar,description);
+        if(contact.unread)control.append(el("span",String(contact.unread),"team-unread"));
+        control.onclick=()=>show(contact,true);
+        contacts.append(control);
+        if(focused===contact.id)control.focus();
+      }
+      status.textContent=contacts.children.length?"":"Nenhum contato disponível no momento.";
+    }
     async function refresh() {
-      const token = ++request;
-      const active = peer;
+      if(refreshing){upcoming=true;return;}
+      refreshing=true;
       try {
-        if (!active) {
-          const rows = value(await db.rpc("team_chat_contacts"));
-          if (token !== request || !dialog.open) return;
-          const focused = document.activeElement?.dataset.contact;
-          contacts.replaceChildren();
-          for (const contact of rows) {
-            const control = button(contact.name + " · " + (roles[contact.role] || contact.role) + (contact.online ? " · Disponível" : " · Offline"),"ops-secondary");
-            control.dataset.contact = contact.id;
-            control.onclick = () => show(contact);
-            contacts.append(control);
-            if (focused === contact.id) control.focus();
-          }
-          status.textContent = rows.length ? "" : "Nenhum contato disponível no momento.";
-          return;
+        const contactsData=value(await db.rpc("team_chat_contacts"));
+        unread=contactsData.reduce((total,contact)=>total+contact.unread,0);
+        const incoming=contactsData.find(contact=>contact.unread>(reported.get(contact.id)||0) && contact.role!=="operator");
+        reported.clear();
+        for(const contact of contactsData)reported.set(contact.id,contact.unread);
+        badge();
+        if(incoming && session.profile.role==="operator" && !dialog.open && !minimized) {
+          open();show(incoming);
         }
-        const own = session.user.id;
-        const rows = value(await db.from("team_chat_messages")
-          .select("id,sender_id,body,created_at")
-          .or("and(sender_id.eq." + own + ",recipient_id.eq." + active.id + "),and(sender_id.eq." + active.id + ",recipient_id.eq." + own + ")")
+        if(!dialog.open)return;
+        const active=peer;
+        if(!active){renderContacts(contactsData);return;}
+        const current=contactsData.find(contact=>contact.id===active.id);
+        const own=session.user.id;
+        const rows=value(await db.from("team_chat_messages").select("id,sender_id,body,created_at")
+          .or("and(sender_id.eq."+own+",recipient_id.eq."+active.id+"),and(sender_id.eq."+active.id+",recipient_id.eq."+own+")")
           .order("created_at",{ascending:false}).order("id",{ascending:false}).limit(100));
-        if (token !== request || !dialog.open) return;
-        const key = rows.map(row => row.id).join(",");
-        if (currentMessages !== key) {
-          const follow = messages.scrollHeight - messages.scrollTop - messages.clientHeight < 40;
-          const initial = currentMessages === null;
-          currentMessages = key;
-          messages.replaceChildren(...rows.reverse().map(row => {
-            const sent = row.sender_id === own;
-            const bubble = el("p", (sent ? "Você" : active.name) + " · " +
-              new Date(row.created_at).toLocaleString("pt-BR",{dateStyle:"short",timeStyle:"short"}) + "\n" + row.body, sent ? "sent" : "");
-            return bubble;
+        if(!dialog.open || peer?.id!==active.id)return;
+        const key=rows.map(row=>row.id).join(",");
+        if(key!==currentKey){
+          const follow=currentKey===null || messages.scrollHeight-messages.scrollTop-messages.clientHeight<40;
+          currentKey=key;
+          messages.replaceChildren(...[...rows].reverse().map(row=>{
+            const sent=row.sender_id===own;
+            return el("p",(sent?"Você":active.name)+" · "+new Date(row.created_at).toLocaleString("pt-BR",{dateStyle:"short",timeStyle:"short"})+"\n"+row.body,sent?"sent":"");
           }));
-          if (follow || initial) messages.scrollTop = messages.scrollHeight;
+          if(follow)messages.scrollTop=messages.scrollHeight;
         }
-        status.textContent = rows.length ? "" : "Comece a conversa enviando uma mensagem.";
-      } catch (error) {
-        if (token === request && dialog.open) {
-          console.error("Chat interno",error);
-          status.textContent = "O chat interno está indisponível no momento.";
+        status.textContent=!current?.online?"Contato offline.":rows.length?"":"Comece a conversa enviando uma mensagem.";
+        if(document.visibilityState==="visible" && current?.unread){
+          const latest=rows.find(row=>row.sender_id===active.id);
+          if(latest){
+            value(await db.rpc("team_chat_read",{peer:active.id,through_time:latest.created_at}));
+            upcoming=true;
+          }
         }
+      } catch(error) {
+        if(dialog.open){console.error("Chat interno",error);status.textContent="O chat interno está indisponível no momento.";}
+      } finally {
+        refreshing=false;
+        if(upcoming){upcoming=false;refresh();}
       }
     }
-    function show(contact) {
-      peer = contact;
-      title.textContent = peer ? peer.name : "Chat interno";
-      back.hidden = messages.hidden = form.hidden = !peer;
-      contacts.hidden = Boolean(peer);
-      contacts.replaceChildren();
-      messages.replaceChildren();
-      currentMessages = null;
-      status.textContent = "Carregando…";
-      refresh();
-      if (peer) form.elements.body.focus();
-    }
-    back.onclick = () => { form.reset(); show(null); };
-    entry.onclick = () => {
-      workspace.closeMenu();
-      dialog.showModal();
-      show(null);
+    back.onclick=()=>show(null);
+    entry.onclick=()=>{workspace.closeMenu();open();show(null);};
+    minimize.onclick=()=>{
+      minimized=true;
+      dialog.close();
+      restore.hidden=false;
+      badge();
     };
-    form.onsubmit = async event => {
+    restore.onclick=()=>{open();show(peer);};
+    form.onsubmit=async event=>{
       event.preventDefault();
-      const input = form.elements.body;
-      const message = input.value.trim();
-      if (!peer || !message) return;
-      const recipient = peer.id;
-      const submit = form.querySelector("button");
-      submit.disabled = true;
+      const input=form.elements.body;
+      const message=input.value.trim();
+      if(!message || !peer)return;
+      const recipient=peer.id;
+      const submit=form.querySelector("button");
+      submit.disabled=true;
       try {
         value(await db.rpc("team_chat_send",{peer:recipient,message}));
-        if (peer?.id === recipient) {
-          input.value = "";
-          await refresh();
-        }
-      } catch (error) {
-        if (dialog.open && peer?.id === recipient) status.textContent = error.message || "Não foi possível enviar.";
-      } finally { submit.disabled = false; }
+        if(peer?.id===recipient){input.value="";await refresh();}
+      } catch(error) {
+        if(dialog.open && peer?.id===recipient)status.textContent=error.message || "Não foi possível enviar.";
+      } finally {submit.disabled=false;}
     };
-    dialog.addEventListener("close",() => { request++; peer = null; form.reset(); });
-    const heartbeat = () => {
-      if (document.visibilityState === "visible") db.rpc("team_chat_heartbeat").then(({error}) => {
-        if (error) console.error("Presença do chat interno",error);
+    dialog.addEventListener("close",()=>{if(!dialog.open && !minimized){peer=null;form.reset();}});
+    const heartbeat=()=>{
+      db.rpc("team_chat_heartbeat").then(({error})=>{
+        if(error)console.error("Presença do chat interno",error);
       });
     };
     heartbeat();
+    refresh();
     window.setInterval(heartbeat,30000);
-    window.setInterval(() => { if (dialog.open && document.visibilityState === "visible") refresh(); },5000);
-    document.addEventListener("visibilitychange",heartbeat);
+    window.setInterval(refresh,5000);
+    document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"){heartbeat();refresh();}});
   }).catch(error => console.error("Atalhos do portal",error));
 })();

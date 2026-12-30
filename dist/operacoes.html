@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Início | Portal SmartTech</title>
   <link rel="icon" type="image/png" href="assets/smart-risk-logo.png" />
-  <link rel="stylesheet" href="portal-workspace.css?v=gestao-v1" />
+  <link rel="stylesheet" href="portal-workspace.css?v=plantao-v2" />
 </head>
 <body class="ops-page">
   <main class="ops-shell">
@@ -17,9 +17,20 @@
       <div data-view="inicio" id="homeCards" hidden></div>
       <div data-view="settings" id="settingsCards" hidden></div>
       <section data-view="history received" class="ops-panel" hidden>
-        <label>Base<select id="historyBase"></select></label>
+        <div class="ops-form-grid">
+          <label>Base<select id="historyBase"></select></label>
+          <label>Data<input type="date" id="historyDate"></label>
+          <label>Plantão<select id="historyShift"></select></label>
+        </div>
+        <div class="ops-actions handover-export" id="handoverExports"></div>
         <div id="entries" class="ops-list" aria-live="polite"></div>
+        <div class="ops-actions handover-export" id="handoverPages" hidden>
+          <button type="button" class="ops-secondary" id="handoverPrevious">Anterior</button>
+          <span id="handoverPageNumber"></span>
+          <button type="button" class="ops-secondary" id="handoverNext">Próxima</button>
+        </div>
       </section>
+      <section data-view="sugestoes-recebidas" class="ops-panel" hidden><div class="ops-list" id="receivedSuggestions"></div></section>
       <section data-view="register" class="ops-panel" hidden>
         <form id="handoverForm">
           <div class="ops-form-grid">
@@ -118,7 +129,6 @@
               <label>Bases adicionais<select name="extraBases" multiple size="4"></select></label>
               <label>Plantão do supervisor<select name="staffShift"></select></label>
             </div>
-            <fieldset><legend>Chat interno</legend><div class="ops-checks"><label><input type="checkbox" name="chatVisible" /> Mostrar no chat mesmo como operador</label></div></fieldset>
             <fieldset><legend>Abas disponíveis</legend><div class="ops-checks" id="tabOptions"></div></fieldset>
             <fieldset><legend>Permissões de adicionar</legend><div class="ops-checks" id="actionOptions"></div></fieldset>
             <div class="ops-actions"><button id="userSave">Criar usuário</button><button class="ops-secondary" id="newUser" type="button" hidden>Novo usuário</button></div>
@@ -134,12 +144,13 @@
   </main>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="supabase-config.js"></script>
-  <script src="supabase-client.js?v=workflows-v2"></script>
-  <script src="portal-access.js?v=workflows-v2"></script>
-  <script src="portal-management.js?v=gestao-v1"></script>
-  <script src="operacoes.js?v=gestao-v1"></script>
+  <script src="supabase-client.js?v=plantao-v2"></script>
+  <script src="portal-access.js?v=plantao-v2"></script>
   <script src="assets/vendor/pdf-lib.min.js"></script>
+  <script src="portal-export.js?v=1"></script>
+  <script src="portal-management.js?v=plantao-v2"></script>
+  <script src="operacoes.js?v=plantao-v2"></script>
   <script src="portal-mirror.js?v=1"></script>
-  <script src="portal-team-chat.js?v=1"></script>
+  <script src="portal-team-chat.js?v=2"></script>
 </body>
 </html>

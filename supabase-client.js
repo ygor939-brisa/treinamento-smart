@@ -1,9 +1,29 @@
 (function () {
   const config = window.SMART_RISK_CONFIG || {};
   const configured = Boolean(config.supabaseUrl && config.supabasePublishableKey && window.supabase?.createClient);
+  const sessionStartKey = "smarttech-session-start";
+  const remainingTime = () => Number(sessionStorage.getItem(sessionStartKey)) + 43200000 - Date.now();
+  const storage = {
+    getItem(key) { return remainingTime() > 0 ? sessionStorage.getItem(key) : null; },
+    setItem(key,value) { if (remainingTime() > 0) sessionStorage.setItem(key,value); },
+    removeItem(key) { sessionStorage.removeItem(key); }
+  };
+  let expiration;
+  function checkExpiration() {
+    clearTimeout(expiration);
+    if (!sessionStorage.getItem(sessionStartKey)) return;
+    const remaining = remainingTime();
+    if (remaining <= 0) {
+      if (!location.pathname.endsWith("admin-login.html")) location.replace("admin-login.html");
+    } else expiration = setTimeout(checkExpiration,remaining);
+  }
+  checkExpiration();
+  window.addEventListener("pageshow",checkExpiration);
+  window.addEventListener("hashchange",checkExpiration);
+  document.addEventListener("visibilitychange",checkExpiration);
   const client = configured
     ? window.supabase.createClient(config.supabaseUrl, config.supabasePublishableKey, {
-        auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },
+        auth: { storage, persistSession: true, autoRefreshToken: true, detectSessionInUrl: false },
       })
     : null;
 
@@ -31,17 +51,21 @@
     configured,
     client,
     async signIn(email, password) {
+      sessionStorage.setItem(sessionStartKey,String(Date.now()));
       const { data, error } = await requireClient().auth.signInWithPassword({ email, password });
-      if (error) throw error;
+      if (error) { sessionStorage.removeItem(sessionStartKey); throw error; }
+      checkExpiration();
       const profile = await profileFor(data.user.id);
       return { session: data.session, user: data.user, profile };
     },
     async signOut() {
-      const { error } = await requireClient().auth.signOut();
+      const { error } = await requireClient().auth.signOut({scope:"local"});
       if (error) throw error;
+      clearTimeout(expiration);
+      sessionStorage.removeItem(sessionStartKey);
     },
     async currentUser() {
-      if (!client) return null;
+      if (!client || remainingTime() <= 0) return null;
       const { data, error } = await client.auth.getUser();
       if (error || !data.user) return null;
       return { user: data.user, profile: await profileFor(data.user.id) };
@@ -59,7 +83,7 @@
       if (error) throw error;
     },
     async listSuggestions() {
-      const { data, error } = await requireClient().from("suggestions").select("id,name,type,description,created_at").order("created_at", { ascending: false });
+      const { data, error } = await requireClient().from("suggestions").select("id,name,account_name,type,description,created_at").order("created_at", { ascending: false });
       if (error) throw error;
       return data || [];
     },

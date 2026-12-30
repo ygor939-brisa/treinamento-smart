@@ -7,12 +7,13 @@ window.renderSmartManagement = async (view, target, session) => {
   let editing = null;
   let records = [];
   let sequence = 0;
+  let selectedPeriod = "";
   const fixedShift = view === "faltas";
-  const writable = !dashboard && view !== "faltas-geral";
+  const writable = !dashboard && (view !== "faltas-geral" || manager);
   const unwrap = ({data,error}) => { if (error) throw error; return data; };
   const make = (tag,text) => { const node = document.createElement(tag);node.textContent=text;return node; };
   const format = date => new Date(date).toLocaleString("pt-BR",{timeZone:"America/Sao_Paulo"});
-  target.innerHTML = '<section class="ops-panel"><div class="management-toolbar"><div data-kind hidden class="management-switch" role="group" aria-label="Indicador"><button type="button" data-kind-value="faltas" aria-pressed="true">Faltas</button><button type="button" data-kind-value="extras" aria-pressed="false">Extras</button></div><button type="button" data-mode="new" hidden></button></div><p role="status">Carregando dados…</p><div class="ops-form-grid"><label>Nome<input name="search" type="search"></label><label>Data<input name="date" type="date"></label><label>Plantão<select name="filterShift"></select></label></div><div data-metrics class="ops-grid management-metrics"></div><div data-charts class="management-charts"></div><div data-records class="ops-list"></div></section><dialog class="ops-panel content-add-dialog"><div class="ops-dialog-header"><h2 data-title></h2><button type="button" class="ops-close" aria-label="Fechar" data-close>×</button></div><div data-detail></div><form hidden><div class="ops-form-grid"><label>Nome do operador<input name="operator_name" minlength="2" maxlength="100" required></label><label>Plantão<select name="shift_id" required></select></label><label>Data e hora<input type="datetime-local" name="event_at" required></label></div><fieldset data-absence hidden><legend>Detalhes da falta</legend><div class="ops-form-grid"><label>Quantidade<input name="quantity" type="number" min="1" max="365" value="1"></label><label>Comunicação<select name="communicated"><option value="true">Comunicada</option><option value="false">Não comunicada</option></select></label></div><label>Motivo<textarea name="reason" maxlength="2000" rows="3"></textarea></label></fieldset><fieldset data-swap hidden><legend>Com quem foi feita a troca</legend><div class="ops-form-grid"><label>Nome<input name="partner_name" maxlength="100"></label><label>Plantão<select name="partner_shift_id"></select></label><label>Data e hora<input type="datetime-local" name="partner_at"></label></div></fieldset><p data-error role="status"></p><button>Salvar registro</button></form></dialog>';
+  target.innerHTML = '<section class="ops-panel"><div class="management-toolbar"><div data-kind hidden class="management-switch" role="group" aria-label="Indicador"><button type="button" data-kind-value="faltas" aria-pressed="true">Faltas</button><button type="button" data-kind-value="extras" aria-pressed="false">Extras</button></div><button type="button" data-mode="new" hidden></button><div class="ops-actions" data-export></div></div><p role="status">Carregando dados…</p><div class="ops-form-grid"><label>Nome<input name="search" type="search"></label><label>Data<input name="date" type="date"></label><label>Plantão<select name="filterShift"></select></label></div><div data-metrics class="ops-grid management-metrics"></div><div data-charts class="management-charts"></div><div data-records class="ops-list"></div></section><dialog class="ops-panel content-add-dialog"><div class="ops-dialog-header"><h2 data-title></h2><button type="button" class="ops-close" aria-label="Fechar" data-close>×</button></div><div data-detail></div><form hidden><div class="ops-form-grid"><label>Nome do operador<input name="operator_name" minlength="2" maxlength="100" required></label><label>Plantão<select name="shift_id" required></select></label><label>Data e hora<input type="datetime-local" name="event_at" required></label></div><fieldset data-absence hidden><legend>Detalhes da falta</legend><div class="ops-form-grid"><label>Quantidade<input name="quantity" type="number" min="1" max="365" value="1"></label><label>Comunicação<select name="communicated"><option value="true">Comunicada</option><option value="false">Não comunicada</option></select></label></div><label>Motivo<textarea name="reason" maxlength="2000" rows="3"></textarea></label></fieldset><fieldset data-swap hidden><legend>Com quem foi feita a troca</legend><div class="ops-form-grid"><label>Nome<input name="partner_name" maxlength="100"></label><label>Plantão<select name="partner_shift_id"></select></label><label>Data e hora<input type="datetime-local" name="partner_at"></label></div></fieldset><p data-error role="status"></p><button>Salvar registro</button></form></dialog>';
   const q = selector => target.querySelector(selector);
   const status = q("[role=status]"), dialog = q("dialog"), form = q("form");
   const search = q("[name=search]"), date = q("[name=date]"), filter = q("[name=filterShift]");
@@ -62,12 +63,13 @@ window.renderSmartManagement = async (view, target, session) => {
     dialog.showModal();
   }
   function render() {
-    let filtered = records.filter(r => {
+    const matching = records.filter(r => {
       const key = search.value.trim().toLowerCase();
       return (!key || [r.operator_name,r.partner_name].some(x=>x?.toLowerCase().includes(key))) &&
         (!date.value || [r.event_at,r.partner_at].some(x=>x && local(x).slice(0,10)===date.value)) &&
         (!filter.value || r.shift_id===filter.value || r.partner_shift_id===filter.value);
     });
+    let filtered = matching;
     const metrics=q("[data-metrics]");
     metrics.replaceChildren();
     if(dashboard) {
@@ -81,17 +83,38 @@ window.renderSmartManagement = async (view, target, session) => {
         ["Ano",reference.slice(0,4) + "-01-01"]
       ];
       for (const [label,start] of periods) {
-        const total = filtered.reduce((count,row) => {
+        const inPeriod = matching.filter(row => {
           const day = local(row.event_at).slice(0,10);
-          return day >= start && day <= reference ? count + row.quantity : count;
-        },0);
-        const card = make("div","");
+          return day >= start && day <= reference;
+        });
+        const total = inPeriod.reduce((count,row)=>count+row.quantity,0);
+        const card = make("button","");
+        card.type = "button";
         card.className = "ops-card";
+        card.setAttribute("aria-pressed",String(selectedPeriod === label));
+        card.onclick = () => {
+          selectedPeriod = selectedPeriod === label ? "" : label;
+          render();
+          [...metrics.children].find(button=>button.firstChild.textContent===label)?.focus();
+        };
+        if (selectedPeriod === label) filtered = inPeriod;
         card.append(make("strong",label),make("span",String(total)));
         metrics.append(card);
       }
     }
     if (dashboard) renderCharts(filtered);
+    if (!dashboard) {
+      const labels = {faltas:"Faltas",extras:"Extras de plantão",trocas:"Trocas de plantão"};
+      const headers = ["Operador","Plantão","Data e hora"];
+      if (kind==="faltas") headers.push("Quantidade","Comunicada","Motivo");
+      if (kind==="trocas") headers.push("Operador da troca","Plantão da troca","Data e hora da troca");
+      window.SmartExport?.mount(q("[data-export]"),labels[kind],()=>[headers,...filtered.map(row=>{
+        const fields=[row.operator_name,shiftName(row.shift_id),format(row.event_at)];
+        if (kind==="faltas") fields.push(row.quantity,row.communicated?"Sim":"Não",row.reason);
+        if (kind==="trocas") fields.push(row.partner_name,shiftName(row.partner_shift_id),format(row.partner_at));
+        return fields;
+      })]);
+    }
     status.textContent=filtered.length + (filtered.length===1?" registro":" registros");
     const list=q("[data-records]");list.replaceChildren();
     for(const row of filtered) {

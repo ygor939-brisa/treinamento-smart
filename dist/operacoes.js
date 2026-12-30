@@ -19,7 +19,7 @@
   const can = id => portal.permitted(id,profile);
   const settingsAllowed = ["bases","users"].some(can);
   const management = ["faltas","faltas-geral","extras","trocas","gestao-dashboard"];
-  const ids = ["inicio","register","received","history","settings","bases","users","espelhamento",...management];
+  const ids = ["inicio","register","received","history","settings","bases","users","espelhamento","sugestoes-recebidas",...management];
   let bases;
   let users = [];
   let shifts = [];
@@ -41,9 +41,10 @@
     if (container.childElementCount >= 50) { message("O limite é de 50 veículos por passagem."); return; }
     const row = document.createElement("div");
     row.className = "ops-form-grid handover-vehicle";
-    row.innerHTML = '<label>Placa<input name="plate" required minlength="7" maxlength="8" placeholder="ABC1D23" /></label><label>Transportadora<input name="carrier" required minlength="2" maxlength="120" /></label><label>Resumo breve<input name="vehicleSummary" maxlength="500" /></label><button class="ops-secondary" type="button">Remover</button>';
+    row.innerHTML = '<label>Placa<input name="plate" required minlength="7" maxlength="8" placeholder="ABC1D23" /></label><label>Transportadora<input name="carrier" required minlength="2" maxlength="120" /></label><label>SM (opcional)<input name="sm" maxlength="40" /></label><label>Resumo breve<input name="vehicleSummary" maxlength="500" /></label><button class="ops-secondary" type="button">Remover</button>';
     row.querySelector("[name=plate]").value = vehicle.plate || "";
     row.querySelector("[name=carrier]").value = vehicle.carrier || "";
+    row.querySelector("[name=sm]").value = vehicle.sm || "";
     row.querySelector("[name=vehicleSummary]").value = vehicle.summary || "";
     row.querySelector("button").onclick = () => row.remove();
     container.append(row);
@@ -51,7 +52,7 @@
   }
   const vehicleDialog = document.createElement("dialog");
   vehicleDialog.className = "ops-panel content-add-dialog";
-  vehicleDialog.innerHTML = '<div class="ops-dialog-header"><h2>Inserir veículo na passagem</h2><button type="button" class="ops-close" aria-label="Fechar">×</button></div><form><label>Placa<input name="plate" required maxlength="8" pattern="[A-Za-z]{3}-?[0-9][A-Za-z0-9][0-9]{2}" placeholder="ABC1D23"></label><label>Transportadora<input name="carrier" required minlength="2" maxlength="120"></label><label>Resumo<textarea name="summary" maxlength="500" rows="3"></textarea></label><div class="ops-actions"><button type="submit">Adicionar à passagem</button></div></form>';
+  vehicleDialog.innerHTML = '<div class="ops-dialog-header"><h2>Inserir veículo na passagem</h2><button type="button" class="ops-close" aria-label="Fechar">×</button></div><form><label>Placa<input name="plate" required maxlength="8" pattern="[A-Za-z]{3}-?[0-9][A-Za-z0-9][0-9]{2}" placeholder="ABC1D23"></label><label>Transportadora<input name="carrier" required minlength="2" maxlength="120"></label><label>SM (opcional)<input name="sm" maxlength="40"></label><label>Resumo<textarea name="summary" maxlength="500" rows="3"></textarea></label><div class="ops-actions"><button type="submit">Adicionar à passagem</button></div></form>';
   document.body.append(vehicleDialog);
   const vehicleForm=vehicleDialog.querySelector("form");
 
@@ -59,7 +60,7 @@
     event.preventDefault();
     const data=new FormData(vehicleForm);
     vehicleDialog.close();
-    addVehicle({plate:data.get("plate").trim().toUpperCase(),carrier:data.get("carrier").trim(),summary:data.get("summary").trim()});
+    addVehicle({plate:data.get("plate").trim().toUpperCase(),carrier:data.get("carrier").trim(),sm:data.get("sm").trim(),summary:data.get("summary").trim()});
   };
   vehicleDialog.querySelector(".ops-close").onclick = () => vehicleDialog.close();
   get("addHandoverVehicle").onclick = () => {vehicleForm.reset();vehicleDialog.showModal();};
@@ -182,7 +183,8 @@
 
   async function loadBases(refresh = false) {
     if (!bases || refresh) bases = unwrap(await db.from("operation_bases").select("id,name,archived_at").order("name"));
-    fillBase(get("historyBase"),{includeArchived:true});
+    fillBase(get("historyBase"),{includeArchived:true,includeBlank:true});
+    get("historyBase").options[0].textContent = "Todas as bases";
     fillBase(entryForm.elements.base);
     fillBase(access.elements.base,{includeBlank:true});
     if (can("bases")) renderCatalog("baseList",bases,"operation_bases","base",() => loadBases(true));
@@ -191,20 +193,68 @@
     multi.replaceChildren(...bases.filter(base=>!base.archived_at).map(base=>new Option(base.name,base.id,false,selected.has(base.id))));
   }
 
-  const formatHandoverDate = value => new Date(value).toLocaleString("pt-BR");
+  const formatHandoverDate = value => new Date(value).toLocaleString("pt-BR",{timeZone:"America/Sao_Paulo"});
+  let historyPage=0;
+  const pageSize=10;
   async function loadHistory() {
     const request = ++historyRequest;
-    const base = get("historyBase").value;
+    const mode = active;
+    const baseSelect = get("historyBase");
+    const base = baseSelect.value;
+    const date = get("historyDate").value;
+    const shift = get("historyShift").value;
     const entries = get("entries");
-    entries.textContent = base ? "Carregando…" : "Nenhuma base disponível para este acesso.";
-    if (!base) return;
-    let query = db.from("shift_handovers").select("id,base_id,shift_id,shift,summary,pending,author_id,author_name,created_at,vehicles")
-      .eq("base_id",base).order("created_at",{ascending:false}).limit(100);
-    if (active === "received") query = query.or("author_id.neq." + user.id + ",author_id.is.null").gte("created_at",new Date(Date.now()-7200000).toISOString());
-    const records = unwrap(await query);
-    if (request !== historyRequest || !["received","history"].includes(active)) return;
-    entries.textContent = records.length ? "" : "Ainda não há passagens nesta base.";
-    for (const record of records) {
+    const pagination = get("handoverPages");
+    pagination.hidden=true;
+    get("handoverExports").replaceChildren();
+    entries.textContent="Carregando…";
+    const buildingQuery = () => {
+      let query=mode==="received" ? db.rpc("list_received_handovers") :
+        db.from("shift_handovers").select("id,base_id,shift_id,shift,summary,pending,author_id,author_name,created_at,vehicles",{count:"exact"});
+      if(base) query=query.eq("base_id",base);
+      if(shift) query=query.eq("shift_id",shift);
+      if(date) {
+        const start=new Date(date+"T00:00:00-03:00");
+        query=query.gte("created_at",start.toISOString()).lt("created_at",new Date(+start+86400000).toISOString());
+      }
+      return query.order("created_at",{ascending:false}).order("id",{ascending:false});
+    };
+    if (mode==="received" && !base) {
+      const results=unwrap(await db.rpc("list_received_handovers").select("base_id,base_name"));
+      if (request!==historyRequest) return;
+      const options=new Map([...baseSelect.options].map(option=>[option.value,option.textContent]));
+      for(const record of results) options.set(record.base_id,record.base_name);
+      baseSelect.replaceChildren(...[...options].map(([id,name])=>new Option(name,id)));
+    }
+    const offset=historyPage*pageSize;
+    const response=await buildingQuery().range(offset,offset+pageSize-(mode==="history"?1:0));
+    const records=unwrap(response);
+    if (request!==historyRequest || active!==mode) return;
+    const more=mode==="history" ? offset+pageSize < response.count : records.length > pageSize;
+    const visible=records.slice(0,pageSize);
+    pagination.hidden=!more && historyPage===0;
+    get("handoverPrevious").disabled=historyPage===0;
+    get("handoverNext").disabled=!more;
+    get("handoverPageNumber").textContent="Página "+(historyPage+1);
+    entries.textContent=visible.length ? "" : "Nenhuma passagem encontrada.";
+    const baseName=record=>record.base_name || bases.find(base=>base.id===record.base_id)?.name || "Base registrada";
+    function exportRows(rows) {
+      return [["Data e hora","Base","Plantão","Autor","Informações do plantão","Pendências","Placa","SM","Transportadora","Resumo do veículo"],
+        ...rows.flatMap(record=>(record.vehicles?.length?record.vehicles:[{}]).map(vehicle=>[
+          formatHandoverDate(record.created_at),baseName(record),record.shift,record.author_name,record.summary,record.pending,
+          vehicle.plate || "",vehicle.sm || "",vehicle.carrier || "",vehicle.summary || ""
+        ]))];
+    }
+    if(visible.length) window.SmartExport.mount(get("handoverExports"),"Passagens de plantão",async()=>{
+      const rows=[];
+      for(let start=0;;start+=500){
+        const page=unwrap(await buildingQuery().range(start,start+499));
+        rows.push(...page);
+        if(page.length<500)break;
+      }
+      return exportRows(rows);
+    });
+    for (const record of visible) {
       const article = document.createElement("article");
       article.append(text("strong",record.shift + " · " + record.author_name),
         text("small",new Date(record.created_at).toLocaleString("pt-BR")),text("p",record.summary));
@@ -213,10 +263,12 @@
       details.append(...article.childNodes);
       if (record.vehicles?.length) {
         const list = document.createElement("ul");
-        for (const vehicle of record.vehicles) list.append(text("li",[vehicle.plate,vehicle.carrier,vehicle.summary].filter(Boolean).join(" · ")));
+        for (const vehicle of record.vehicles) list.append(text("li",[vehicle.plate,vehicle.sm && "SM "+vehicle.sm,vehicle.carrier,vehicle.summary].filter(Boolean).join(" · ")));
         details.append(list);
       }
       if (record.pending) details.append(text("p","Pendências: " + record.pending));
+      const exports=document.createElement("div");exports.className="ops-actions";
+      window.SmartExport.mount(exports,"Passagem de plantão",()=>exportRows([record]));details.append(exports);
       const close=text("button","×");close.type="button";close.className="ops-close";
       close.setAttribute("aria-label","Fechar");close.onclick=()=>details.close();details.prepend(close);
       const open=text("button",record.shift+" · Ver passagem");open.className="ops-secondary";open.onclick=()=>details.showModal();
@@ -232,7 +284,7 @@
         };
         details.append(edit);
       }
-      article.append(text("small",formatHandoverDate(record.created_at)),open,details);
+      article.append(text("small",baseName(record)+" · "+formatHandoverDate(record.created_at)),open,details);
       entries.append(article);
     }
   }
@@ -290,7 +342,6 @@
     for (const option of fields.extraBases.options) option.selected = target?.extra_base_ids?.includes(option.value) || false;
     fields.staffShift.replaceChildren(new Option("Sem plantão",""),...shifts.filter(shift=>!shift.archived_at).map(shift=>new Option(shift.name,shift.id)));
     fields.staffShift.value = target?.shift_id || "";
-    fields.chatVisible.checked = Boolean(target?.chat_visible);
     get("initialPassword").hidden = Boolean(target);
     passwordForm.hidden = !target;
     get("newUser").hidden = true;
@@ -355,10 +406,19 @@
     document.querySelectorAll("[data-view]").forEach(view => { view.hidden = !view.dataset.view.split(" ").includes(id); });
     if (["inicio","settings"].includes(id)) return;
     if (id === "espelhamento") return;
+    if (id === "sugestoes-recebidas") { await renderSuggestions(); return; }
     if (management.includes(id)) { await window.renderSmartManagement(id,get("managementView"),session); return; }
     await loadBases();
     if (active !== id) return;
-    if (["received","history"].includes(id)) await loadHistory();
+    if (["received","history"].includes(id)) {
+      await loadShifts();
+      if (active!==id) return;
+      historyPage=0;
+      get("historyDate").value="";
+      get("historyShift").replaceChildren(new Option("Todos os plantões",""),...shifts.map(shift=>new Option(shift.name,shift.id)));
+      get("historyBase").value="";
+      await loadHistory();
+    }
     if (id === "register" || id === "bases") await loadShifts();
     if (id === "register") {
       entryForm.elements.base.disabled=Boolean(editingHandover);
@@ -380,11 +440,35 @@
     { label:"Configurações",items:portal.groups.at(-1).items.filter(item => can(item.id)) },
   ]);
   cards(get("settingsCards"), [{items:portal.groups.at(-1).items.filter(item => can(item.id))}]);
-  get("historyBase").onchange = () => loadHistory().catch(report);
+  for (const id of ["historyBase","historyDate","historyShift"]) get(id).onchange=()=>{
+    historyPage=0;loadHistory().catch(report);
+  };
+  get("handoverPrevious").onclick=()=>{historyPage=Math.max(0,historyPage-1);loadHistory().catch(report);};
+  get("handoverNext").onclick=()=>{historyPage++;loadHistory().catch(report);};
+  let receivedTimer;
+  function tickReceived() {
+    clearInterval(receivedTimer);
+    receivedTimer=setInterval(()=>{
+      if (active==="received" && document.visibilityState==="visible" && !get("entries").querySelector("dialog[open]")) loadHistory().catch(report);
+    },60000);
+  }
+  tickReceived();
+  async function renderSuggestions() {
+    const list=get("receivedSuggestions");
+    list.textContent="Carregando…";
+    const suggestions=await window.SmartBackend.listSuggestions();
+    list.textContent=suggestions.length?"":"Nenhuma sugestão recebida.";
+    for(const item of suggestions){
+      const entry=document.createElement("article");
+      entry.append(text("strong",(item.account_name || item.name)+" · "+item.type),text("small",formatHandoverDate(item.created_at)),text("p",item.description));
+      list.append(entry);
+    }
+  }
   bind("handoverForm",async (data,form) => {
     const carriers = data.getAll("carrier");
     const summaries = data.getAll("vehicleSummary");
-    const vehicles = data.getAll("plate").map((plate,index) => ({plate:plate.trim().toUpperCase().replace(/-/g,""),carrier:carriers[index].trim(),summary:summaries[index].trim()}));
+    const sms = data.getAll("sm");
+    const vehicles = data.getAll("plate").map((plate,index) => ({plate:plate.trim().toUpperCase().replace(/-/g,""),carrier:carriers[index].trim(),summary:summaries[index].trim(),sm:sms[index].trim()}));
     if (vehicles.some(vehicle => !/^[A-Z]{3}[0-9][A-Z0-9][0-9]{2}$/.test(vehicle.plate))) throw new Error("Confira o formato das placas. Ex.: ABC1D23 ou ABC1234.");
     const values={vehicles,summary:data.get("summary").trim(),pending:data.get("pending").trim()};
     if (editingHandover) {
@@ -427,7 +511,7 @@
       if (["operator","supervisor"].includes(data.get("role")) && !baseId) throw new Error("Cadastre uma base em Configurações de abas e selecione-a para este acesso.");
       await window.SmartBackend.createUser({
         action:target ? "update" : "create", id:target?.id, name:data.get("name"),email:data.get("email"),
-        password:data.get("password"),role:data.get("role"),baseId,extraBaseIds:data.getAll("extraBases"),shiftId:data.get("staffShift") || null,tabs:data.getAll("tabs"),actions:data.getAll("actions"),chatVisible:data.has("chatVisible"),
+        password:data.get("password"),role:data.get("role"),baseId,extraBaseIds:data.getAll("extraBases"),shiftId:data.get("staffShift") || null,tabs:data.getAll("tabs"),actions:data.getAll("actions"),
       });
       message(target ? "Permissões atualizadas." : "Usuário criado.");
       await loadUsers();

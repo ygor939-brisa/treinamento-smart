@@ -67,7 +67,7 @@ Deno.serve(async (req) => {
       if (baseError) throw baseError;
       if (!base) return respond({ error: "Selecione uma base ativa." }, 400);
     }
-    const allowed = [...commonTabs, ...['espelhamento',...(role !== 'operator' ? ['extras','trocas','faltas-geral'] : []),...(role === 'supervisor' ? ['faltas'] : []),...(!limitedRole ? ['gestao-dashboard'] : [])], ...(role !== "supervisor" ? ["register"] : []), ...(!limitedRole ? ["bases","users"] : []), ...(role === "admin" ? ["content"] : [])];
+    const allowed = [...commonTabs, ...['espelhamento',...(role !== 'operator' ? ['extras','trocas','faltas-geral'] : []),...(role === 'supervisor' ? ['faltas'] : []),...(!limitedRole ? ['gestao-dashboard'] : [])], ...(role !== "supervisor" ? ["register"] : []), ...(!limitedRole ? ["bases","users"] : []), ...(role === "admin" ? ["content","sugestoes-recebidas"] : [])];
     if (tabs !== undefined && (!Array.isArray(tabs) || !tabs.every((tab) => allowed.includes(tab)))) {
       return respond({ error: "Uma ou mais abas são incompatíveis com o perfil selecionado." }, 400);
     }
