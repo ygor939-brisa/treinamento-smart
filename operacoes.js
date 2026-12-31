@@ -19,7 +19,7 @@
   const can = id => portal.permitted(id,profile);
   const settingsAllowed = ["bases","users"].some(can);
   const management = ["faltas","faltas-geral","extras","trocas","gestao-dashboard"];
-  const ids = ["inicio","register","received","history","settings","bases","users","espelhamento","sugestoes-recebidas",...management];
+  const ids = ["inicio","register","received","history","settings","bases","users","espelhamento","sugestoes-recebidas","anotacoes",...management];
   let bases;
   let users = [];
   let shifts = [];
@@ -406,6 +406,7 @@
     document.querySelectorAll("[data-view]").forEach(view => { view.hidden = !view.dataset.view.split(" ").includes(id); });
     if (["inicio","settings"].includes(id)) return;
     if (id === "espelhamento") return;
+    if (id === "anotacoes") { await window.mountPersonalNotes(get("personalNotes")); return; }
     if (id === "sugestoes-recebidas") { await renderSuggestions(); return; }
     if (management.includes(id)) { await window.renderSmartManagement(id,get("managementView"),session); return; }
     await loadBases();

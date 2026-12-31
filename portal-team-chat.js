@@ -63,21 +63,35 @@
     messages.setAttribute("aria-live","polite");
     messages.append(el("p","Olá. Como posso ajudar?"));
     const form = el("form");
-    form.innerHTML = '<label>Pergunte ao Cosmo<input name="question" autocomplete="off" maxlength="1000" required></label><button type="submit">Enviar</button>';
+    form.innerHTML='<label>Pergunte ao Cosmo<textarea name="question" rows="2" maxlength="600"></textarea></label><div class="ops-actions"><button type="button" class="ops-secondary" data-image aria-label="Anexar imagem">▧</button><button type="submit">Enviar</button></div><input type="file" accept="image/png,image/jpeg,image/webp" hidden><span data-file-label></span>';
+    let image=null;
+    const picker=form.querySelector('[type="file"]'), label=form.querySelector("[data-file-label]");
+    async function setImage(file){
+      if(!file)return;
+      try {image=await SmartAttachments.load(file,"image",1000000);label.textContent=file.name || "Imagem anexada";}
+      catch(error){label.textContent=error.message;}
+    }
+    form.querySelector("[data-image]").onclick=()=>picker.click();
+    picker.onchange=()=>{setImage(picker.files[0]);picker.value="";};
+    form.elements.question.onpaste=event=>SmartAttachments.paste(event,setImage);
+    form.elements.question.onkeydown=event=>{
+      if(event.key==="Enter" && !event.shiftKey && !event.isComposing){event.preventDefault();form.requestSubmit();}
+    };
     dialog.append(messages,form);
     form.onsubmit = async event => {
       event.preventDefault();
       const input = form.elements.question;
-      const question = input.value.trim();
-      if (!question) return;
-      const submit = form.querySelector("button");
+      const question = input.value.trim() || (image ? "Pode analisar esta imagem no contexto da operação?" : "");
+      const submit = form.querySelector('[type="submit"]');
+      if (!question || submit.disabled) return;
+      const attachment=image;image=null;label.textContent="";
       messages.append(el("p",question,"sent"));
       messages.scrollTop = messages.scrollHeight;
       input.value = "";
       submit.disabled = true;
       let answer;
       try {
-        answer = await window.SmartBackend.askCosmo(question,history.slice(-12));
+        answer = await window.SmartBackend.askCosmo(question,history.slice(-12),[],attachment);
         if (answer) history.push({role:"user",text:question},{role:"assistant",text:answer});
       } catch (error) { console.error("Cosmo nos atalhos",error); }
       messages.append(el("p",answer || "No momento não consigo responder a pergunta. Tente novamente mais tarde."));
@@ -163,8 +177,12 @@
         for (const panel of document.querySelectorAll("#floatingCosmoPanel,#floatingNotesPanel")) panel.hidden = true;
       }
     } : operationMenu(session.profile);
-    const entry = button("Chat interno");
-    workspace.menu.append(entry);
+    const entry=button("","workspace-chat-toggle");
+    entry.innerHTML='<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 4h16v12H9l-5 4z"/><path d="M8 9h8m-8 3h5"/></svg><span class="workspace-chat-count" hidden></span>';
+    entry.setAttribute("aria-label","Chat interno");
+    const header=document.querySelector(".workspace-bar");
+    if(!header)return;
+    header.querySelector(".workspace-logout").before(entry);
 
     const {dialog,title} = makeDialog("Chat interno");
     dialog.classList.add("team-chat-dock");
@@ -182,7 +200,40 @@
     messages.setAttribute("aria-label","Mensagens");
     messages.tabIndex=0;
     const form=el("form");
-    form.innerHTML='<label>Mensagem<textarea name="body" rows="2" maxlength="2000" required></textarea></label><button type="submit">Enviar</button>';
+    form.innerHTML='<label>Mensagem<textarea name="body" rows="2" maxlength="2000"></textarea></label><div class="team-compose"><button type="button" class="ops-secondary" data-attach="image" aria-label="Anexar imagem">▧</button><button type="button" class="ops-secondary" data-attach="gif">GIF</button><button type="button" class="ops-secondary" data-stickers aria-label="Figurinhas">☺</button><button type="submit">Enviar</button></div><div data-choices hidden></div><div data-preview hidden></div><input type="file" hidden>';
+    let attachment=null;
+    const picker=form.querySelector('[type="file"]');
+    const preview=form.querySelector("[data-preview]");
+    const choices=form.querySelector("[data-choices]");
+    function attach(data,kind){
+      attachment=data?{data,kind}:null;
+      preview.hidden=!attachment;
+      preview.replaceChildren();
+      if(!attachment)return;
+      const image=el("img");image.src=data;image.alt="Anexo";
+      const remove=button("×","ops-close");remove.setAttribute("aria-label","Remover anexo");remove.onclick=()=>attach(null);
+      preview.append(image,remove);
+    }
+    async function readAttachment(file,kind){
+      try{attach(await SmartAttachments.load(file,kind),kind);}
+      catch(error){status.textContent=error.message;}
+    }
+    form.querySelectorAll("[data-attach]").forEach(control=>control.onclick=()=>{
+      picker.dataset.kind=control.dataset.attach;
+      picker.accept=picker.dataset.kind==="gif"?"image/gif":"image/png,image/jpeg,image/webp";
+      picker.click();
+    });
+    picker.onchange=()=>{const file=picker.files[0];if(file)readAttachment(file,picker.dataset.kind);picker.value="";};
+    for(const mark of ["👍","👏","✅","🎉","🚚","🙌","😂","❤️"]){
+      const control=button(mark,"ops-secondary");
+      control.onclick=()=>{attach(SmartAttachments.sticker(mark),"sticker");choices.hidden=true;};
+      choices.append(control);
+    }
+    form.querySelector("[data-stickers]").onclick=()=>{choices.hidden=!choices.hidden;};
+    form.elements.body.onpaste=event=>SmartAttachments.paste(event,file=>readAttachment(file,file.type==="image/gif"?"gif":"image"));
+    form.elements.body.onkeydown=event=>{
+      if(event.key==="Enter" && !event.shiftKey && !event.isComposing){event.preventDefault();form.requestSubmit();}
+    };
     dialog.append(back,status,contacts,messages,form);
     const roles={admin:"Administração",coordinator:"Coordenação",supervisor:"Supervisão",operator:"Operação"};
     let peer=null, minimized=false, currentKey=null, refreshing=false, upcoming=false, unread=0;
@@ -190,7 +241,9 @@
     const value=({data,error})=>{if(error)throw error;return data;};
 
     function badge() {
-      entry.textContent="Chat interno"+(unread?" ("+unread+")":"");
+      const counter=entry.querySelector(".workspace-chat-count");
+      counter.hidden=!unread;counter.textContent=String(unread);
+      entry.setAttribute("aria-label",unread?"Chat interno, "+unread+" não lidas":"Chat interno");
       restore.textContent=(peer?.name || "Chat interno")+(unread?" · "+unread:"");
       const cleanTitle=document.title.replace(/^\(\d+\) /,"");
       const next=unread?"("+unread+") "+cleanTitle:cleanTitle;
@@ -206,13 +259,14 @@
     }
     function show(contact, focus=false) {
       peer=contact;
+      dialog.classList.toggle("team-chat-directory",!contact);
       currentKey=null;
       const initials=contact?.name.trim().split(/\s+/).slice(0,2).map(word=>word[0].toUpperCase()).join("");
       title.textContent=contact ? initials+" · "+contact.name : "Chat interno";
       back.hidden=messages.hidden=form.hidden=!contact;
       contacts.hidden=Boolean(contact);
       messages.replaceChildren();
-      form.reset();
+      form.reset();attach(null);choices.hidden=true;
       status.textContent="Carregando…";
       refresh();
       if(focus && contact)form.elements.body.focus();
@@ -242,11 +296,11 @@
       try {
         const contactsData=value(await db.rpc("team_chat_contacts"));
         unread=contactsData.reduce((total,contact)=>total+contact.unread,0);
-        const incoming=contactsData.find(contact=>contact.unread>(reported.get(contact.id)||0) && contact.role!=="operator");
+        const incoming=contactsData.find(contact=>contact.unread>(reported.get(contact.id)||0));
         reported.clear();
         for(const contact of contactsData)reported.set(contact.id,contact.unread);
         badge();
-        if(incoming && session.profile.role==="operator" && !dialog.open && !minimized) {
+        if(incoming && (!dialog.open || !peer) && !minimized) {
           open();show(incoming);
         }
         if(!dialog.open)return;
@@ -254,7 +308,7 @@
         if(!active){renderContacts(contactsData);return;}
         const current=contactsData.find(contact=>contact.id===active.id);
         const own=session.user.id;
-        const rows=value(await db.from("team_chat_messages").select("id,sender_id,body,created_at")
+        const rows=value(await db.from("team_chat_messages").select("id,sender_id,body,created_at,media_kind")
           .or("and(sender_id.eq."+own+",recipient_id.eq."+active.id+"),and(sender_id.eq."+active.id+",recipient_id.eq."+own+")")
           .order("created_at",{ascending:false}).order("id",{ascending:false}).limit(100));
         if(!dialog.open || peer?.id!==active.id)return;
@@ -264,7 +318,17 @@
           currentKey=key;
           messages.replaceChildren(...[...rows].reverse().map(row=>{
             const sent=row.sender_id===own;
-            return el("p",(sent?"Você":active.name)+" · "+new Date(row.created_at).toLocaleString("pt-BR",{dateStyle:"short",timeStyle:"short"})+"\n"+row.body,sent?"sent":"");
+            const bubble=el("p",(sent?"Você":active.name)+" · "+new Date(row.created_at).toLocaleString("pt-BR",{dateStyle:"short",timeStyle:"short"})+"\n"+row.body,sent?"sent":"");
+            if(row.media_kind){
+              const image=el("img",null,row.media_kind==="sticker"?"team-sticker":"");
+              image.alt=row.media_kind==="sticker"?"Figurinha":"Imagem da conversa";
+              image.loading="lazy";
+              bubble.append(image);
+              db.from("team_chat_messages").select("media").eq("id",row.id).single().then(({data,error})=>{
+                if(!error && data && SmartAttachments.safe(data.media))image.src=data.media;
+              });
+            }
+            return bubble;
           }));
           if(follow)messages.scrollTop=messages.scrollHeight;
         }
@@ -296,13 +360,13 @@
       event.preventDefault();
       const input=form.elements.body;
       const message=input.value.trim();
-      if(!message || !peer)return;
+      if((!message && !attachment) || !peer || form.querySelector('[type="submit"]').disabled)return;
       const recipient=peer.id;
-      const submit=form.querySelector("button");
+      const submit=form.querySelector('[type="submit"]');
       submit.disabled=true;
       try {
-        value(await db.rpc("team_chat_send",{peer:recipient,message}));
-        if(peer?.id===recipient){input.value="";await refresh();}
+        value(await (attachment?db.rpc("team_chat_send_media",{peer:recipient,message,attachment:attachment.data,attachment_kind:attachment.kind}):db.rpc("team_chat_send",{peer:recipient,message})));
+        if(peer?.id===recipient){input.value="";attach(null);await refresh();}
       } catch(error) {
         if(dialog.open && peer?.id===recipient)status.textContent=error.message || "Não foi possível enviar.";
       } finally {submit.disabled=false;}

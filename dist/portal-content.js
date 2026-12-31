@@ -264,8 +264,6 @@
       const panel=document.createElement("section");panel.className="ops-panel";panel.append(form,heading,library);shell.append(panel);section.append(shell);
       form.querySelector("[data-close]").hidden=true;
       const chatLink=document.createElement("a");chatLink.href="index.html#analista";chatLink.textContent="Voltar para o Cosmo";shell.prepend(chatLink);
-      const config=document.createElement("a");config.href="index.html#cosmo-config";config.className="primary-button";config.textContent="Configurar Cosmo";
-      const chat=document.querySelector('[data-page="analista"]');chat.prepend(config);
       showLibrary(area,library).catch(console.error);
     } else {
       const managed=document.createElement("details");
@@ -298,46 +296,6 @@
     });
 
   }
-  function mountChatHistory(session) {
-    const chat = document.querySelector('[data-page="analista"]');
-    if (!chat || !window.SmartPortal.permitted("analista",session.profile)) return;
-    const controls = document.createElement("div");
-    controls.className="content-add-toolbar ops-actions";
-    const save=document.createElement("button"), history=document.createElement("button");
-    save.textContent="Salvar no meu histórico";history.textContent="Minhas conversas";
-    for(const button of [save,history]){button.type="button";button.className="primary-button";}
-    const dialog=document.createElement("dialog");dialog.className="ops-panel content-add-dialog";
-    const list=document.createElement("div");list.className="ops-list";
-    const heading=document.createElement("div");heading.className="ops-dialog-header";
-    const title=document.createElement("h2");title.textContent="Minhas conversas";
-    const close=document.createElement("button");close.type="button";close.className="ops-close";
-    close.textContent="×";close.setAttribute("aria-label","Fechar");close.onclick=()=>dialog.close();
-    heading.append(title,close);dialog.append(heading,list);document.body.append(dialog);
-    save.onclick=async()=>{
-      const messages=currentCosmoConversation.slice(-30);
-      const question=messages.find(message=>message.role==="user");
-      if(!question || messages.at(-1)?.role!=="assistant"){showToast("Converse com o Cosmo antes de salvar.");return;}
-      save.disabled=true;
-      try {
-        result(await backend.client.from("cosmo_conversations").insert({user_id:session.user.id,title:question.text.slice(0,100),messages}));
-        showToast("Conversa salva no seu histórico.");
-      } catch(error){showToast(error.message);} finally{save.disabled=false;}
-    };
-    history.onclick=async()=>{
-      list.textContent="Carregando…";dialog.showModal();
-      try {
-        const items=result(await backend.client.from("cosmo_conversations").select("title,messages,created_at").eq("user_id",session.user.id).order("created_at",{ascending:false}).limit(2));
-        list.textContent=items.length?"":"Você ainda não salvou conversas.";
-        for(const item of items) {
-          const entry=document.createElement("details"),title=document.createElement("summary");
-          title.textContent=item.title;entry.append(title);
-          for(const message of item.messages){const line=document.createElement("p");line.textContent=(message.role==="user"?"Você: ":"Cosmo: ")+message.text;entry.append(line);}
-          list.append(entry);
-        }
-      }catch(error){list.textContent=error.message;}
-    };
-    controls.append(save,history);chat.prepend(controls);
-  }
   window.PortalPublications = { list };
   document.addEventListener("DOMContentLoaded",async () => {
     showUnlockPublications().catch(console.error);
@@ -345,8 +303,5 @@
     if (!session) return;
     const profile = session.profile;
     for (const area of Object.keys(specs)) if (window.SmartPortal.canPublish(area,profile)) mount(area,session);
-    mountChatHistory(session);
-    const save = document.getElementById("saveChatContext");
-    if (save) save.hidden = !window.SmartPortal.canPublish("cosmo",profile);
   });
 })();

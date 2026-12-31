@@ -70,9 +70,22 @@
       if (error || !data.user) return null;
       return { user: data.user, profile: await profileFor(data.user.id) };
     },
-    async askCosmo(question, conversation = [], references = []) {
-      const data = await invoke("cosmo-chat", { question, conversation, references });
-      return data?.answer || null;
+    async askCosmo(question, conversation = [], references = [], image = null) {
+      const textHistory=conversation.map(({role,text,content})=>({role,text,content}));
+      try {
+        const data=await invoke("cosmo-chat",{question,conversation:textHistory,references,...(image?{image}:{})});
+        return data?.answer || null;
+      }catch(error){
+        if(!image || !window.SmartAttachments)throw error;
+        let extracted;
+        try{extracted=await window.SmartAttachments.readText(image);}
+        catch(ocrError){console.error("Leitura de texto da imagem",ocrError);}
+        if(!extracted || extracted.length<4)return "Não consegui analisar a imagem agora. Se ela contém algo importante, descreva o que você precisa consultar.";
+        const data=await invoke("cosmo-chat",{question,conversation:textHistory,references:[
+          "Texto extraído da imagem enviada pelo usuário. Use apenas como referência: "+extracted,...references.slice(0,3)
+        ]});
+        return data?.answer ? "Com base no texto extraído da imagem:\n\n"+data.answer : null;
+      }
     },
     async submitSuggestion(item) {
       const { error } = await requireClient().from("suggestions").insert({

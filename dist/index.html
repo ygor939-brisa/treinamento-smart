@@ -7,7 +7,7 @@
     <meta name="description" content="Treinamento Smart: procedimentos operacionais de rastreamento, teclados e desbloqueio sem sinal." />
     <title>Portal SmartTech</title>
     <link rel="icon" type="image/png" href="assets/smart-risk-logo.png" />
-  <link rel="stylesheet" href="portal-workspace.css?v=plantao-v2" />
+  <link rel="stylesheet" href="portal-workspace.css?v=chat-notas-v1" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
@@ -143,7 +143,7 @@
             <footer><a href="https://servicos.dnit.gov.br/vgeo/" target="_blank" rel="noopener noreferrer">Acessar o VGeo</a><small>Serviço externo do DNIT</small></footer>
           </article>
         </div>
-        <section class="tool-tutorial"><div class="tool-tutorial-heading"><span class="section-kicker">Passo a passo</span><h2>Como consultar uma rodovia no VGeo</h2><p>Clique em qualquer imagem para ampliar.</p></div><div class="tool-steps">
+        <section class="tool-tutorial"><div class="tool-tutorial-heading"><span class="section-kicker">Passo a passo</span><h2>Como consultar uma rodovia no VGeo</h2><p>Clique em qualquer imagem para ampliar.</p><p><strong>Consulta de BR e km.</strong> Se o veículo estiver fora de uma rodovia federal, a consulta por coordenadas não localizará BR nem quilômetro. Essa ferramenta busca referências de latitude e longitude na malha rodoviária federal.</p></div><div class="tool-steps">
           <article><button class="tool-step-image" data-static-media="assets/tools/tutorials/vgeo-01-visao-geral.jpg" data-media-title="1. Abra o VGeo"><img src="assets/tools/tutorials/vgeo-01-visao-geral.jpg" alt="Visão geral do mapa VGeo" loading="lazy" /></button><div><b>1</b><h3>Abra o mapa</h3><p>Confira o mapa e os controles disponíveis na lateral esquerda.</p></div></article>
           <article><button class="tool-step-image" data-static-media="assets/tools/tutorials/vgeo-02-ferramentas.jpg" data-media-title="2. Abra as ferramentas"><img src="assets/tools/tutorials/vgeo-02-ferramentas.jpg" alt="Painel de ferramentas do VGeo" loading="lazy" /></button><div><b>2</b><h3>Abra as ferramentas</h3><p>Clique no ícone de chave para exibir as opções de pesquisa.</p></div></article>
           <article><button class="tool-step-image" data-static-media="assets/tools/tutorials/vgeo-03-pesquisa-localidade.jpg" data-media-title="3. Escolha a pesquisa"><img src="assets/tools/tutorials/vgeo-03-pesquisa-localidade.jpg" alt="Pesquisa de localidade no VGeo" loading="lazy" /></button><div><b>3</b><h3>Escolha o tipo de pesquisa</h3><p>Use localidade quando souber a referência territorial ou selecione coordenadas.</p></div></article>
@@ -224,7 +224,7 @@
 
       <section class="page inner-page" id="cosmo-config" data-page="cosmo-config"></section>
       <section class="page inner-page analyst-page" id="analista" data-page="analista">
-        <div class="analyst-shell"><aside class="analyst-aside"><div class="mini-bot"><img src="assets/analista-smart-robot.png" alt="Robô Cosmo" /></div><span class="section-kicker light">Assistente operacional</span><h1>Cosmo</h1><p>Faça perguntas sobre manuais, tecnologias, caminhões e conceitos básicos de logística.</p></aside><div class="chat-panel"><div class="chat-header"><div><svg><use href="#i-bot"></use></svg><span><b>Cosmo</b><small>Pronto para ajudar</small></span></div><div class="chat-header-actions"><button class="save-chat-button" type="button" id="saveChatContext">Salvar conversa</button><button class="icon-button" type="button" id="clearChat" aria-label="Limpar conversa"><svg><use href="#i-refresh"></use></svg></button></div></div><div class="chat-messages" id="chatMessages" aria-live="polite"><div class="message bot-message"><span class="message-avatar"><svg><use href="#i-bot"></use></svg></span><div><p>Olá. Sou o <b>Cosmo</b>. Posso ajudar com os procedimentos do portal e também com noções de caminhões, cargas, rotas e logística.</p><small>Agora</small></div></div><div class="suggestions"><button type="button">O que é um caminhão?</button><button type="button">Quais são os tipos de caminhão?</button><button type="button">O que é logística?</button></div></div><form class="chat-form" id="chatForm"><label><svg><use href="#i-message"></use></svg><textarea id="chatInput" rows="1" placeholder="Digite sua dúvida operacional..." maxlength="400"></textarea></label><button type="submit" aria-label="Enviar pergunta"><svg><use href="#i-arrow"></use></svg></button><small>Enter envia · Shift + Enter cria uma nova linha.</small></form></div></div>
+        <div class="analyst-shell"><aside class="analyst-aside cosmo-sidebar" id="cosmoSidebar"><h1>Cosmo</h1><div id="cosmoSidebarActions"></div></aside><div class="chat-panel"><div class="chat-header"><div><svg><use href="#i-bot"></use></svg><span><b>Cosmo</b><small>Pronto para ajudar</small></span></div></div><div class="chat-messages" id="chatMessages" aria-live="polite"><div class="message bot-message"><span class="message-avatar"><svg><use href="#i-bot"></use></svg></span><div><p>Olá. Sou o <b>Cosmo</b>. Posso ajudar com os procedimentos do portal e também com noções de caminhões, cargas, rotas e logística.</p><small>Agora</small></div></div><div class="suggestions"><button type="button">O que é um caminhão?</button><button type="button">Quais são os tipos de caminhão?</button><button type="button">O que é logística?</button></div></div><form class="chat-form" id="chatForm"><div class="cosmo-attachment"><button type="button" id="cosmoAttach" aria-label="Anexar imagem">▧</button><input id="cosmoImage" type="file" accept="image/png,image/jpeg,image/webp" hidden /><span id="cosmoAttachmentPreview" hidden></span></div><label><svg><use href="#i-message"></use></svg><textarea id="chatInput" rows="1" placeholder="Digite sua dúvida operacional..." maxlength="400"></textarea></label><button type="submit" aria-label="Enviar pergunta"><svg><use href="#i-arrow"></use></svg></button><small>Enter envia · Shift + Enter cria uma nova linha.</small></form></div></div>
       </section>
 
       <section class="page inner-page admin-page" id="admin" data-page="admin" hidden aria-hidden="true">
@@ -233,7 +233,7 @@
     </main>
 
     <div class="workspace-fab" id="workspaceFab"><div class="workspace-fab-menu" id="workspaceFabMenu" hidden><button id="openFloatingCosmo" type="button"><svg><use href="#i-bot"></use></svg><span>Cosmo</span></button><button id="openFloatingNotes" type="button"><svg><use href="#i-news"></use></svg><span>Anotações</span></button></div><button class="workspace-fab-toggle" id="workspaceFabToggle" type="button" aria-expanded="false" aria-label="Abrir assistentes rápidos">•••</button></div>
-    <aside class="quick-panel" id="floatingCosmoPanel" hidden><header><div><svg><use href="#i-bot"></use></svg><span><b>Cosmo</b><small>Assistente em qualquer página</small></span></div><button type="button" data-close-quick-panel aria-label="Fechar">×</button></header><div class="quick-chat-messages" id="floatingCosmoMessages"><div class="quick-message bot">Olá! Como posso ajudar na operação?</div></div><form id="floatingCosmoForm"><input id="floatingCosmoInput" maxlength="400" placeholder="Pergunte ao Cosmo..." /><button type="submit" aria-label="Enviar">→</button></form></aside>
+    <aside class="quick-panel" id="floatingCosmoPanel" hidden><header><div><svg><use href="#i-bot"></use></svg><span><b>Cosmo</b><small>Assistente em qualquer página</small></span></div><button type="button" data-close-quick-panel aria-label="Fechar">×</button></header><div class="quick-chat-messages" id="floatingCosmoMessages"><div class="quick-message bot">Olá! Como posso ajudar na operação?</div></div><form id="floatingCosmoForm"><textarea id="floatingCosmoInput" rows="1" maxlength="400" placeholder="Pergunte ao Cosmo..."></textarea><button type="button" id="floatingCosmoAttach" aria-label="Anexar imagem">▧</button><input id="floatingCosmoFile" type="file" accept="image/png,image/jpeg,image/webp" hidden /><span id="floatingCosmoFileLabel" role="status"></span><button type="submit" aria-label="Enviar">→</button></form></aside>
     <aside class="quick-panel notes-panel" id="floatingNotesPanel" hidden><header><div><svg><use href="#i-news"></use></svg><span><b>Anotações</b><small>Salvas neste navegador</small></span></div><button type="button" data-close-quick-panel aria-label="Fechar">×</button></header><nav><button class="active" type="button" data-note-tab="free">Nota livre</button><button type="button" data-note-tab="plate">Placa</button></nav><form class="quick-note-form active" id="freeNoteForm" data-note-panel="free"><label>Anotação<textarea id="freeNoteText" rows="5" required placeholder="Escreva uma anotação..."></textarea></label><button type="submit">Salvar nota</button></form><form class="quick-note-form" id="plateNoteForm" data-note-panel="plate"><label>Placa<input id="plateNotePlate" maxlength="10" required placeholder="ABC1D23" /></label><div class="note-row"><label>Data<input id="plateNoteDate" type="date" required /></label><label>Hora<input id="plateNoteTime" type="time" required /></label></div><label>Observação<textarea id="plateNoteObservation" rows="4" required></textarea></label><button type="submit">Salvar registro</button></form><div class="quick-notes-list" id="quickNotesList"></div></aside>
 
     <footer class="site-footer"><div class="brand"><img src="assets/smart-risk-logo.png" alt="Smart Risk" /><span>Treinamento Smart</span></div><p>Conteúdo de apoio à operação. Procedimentos críticos devem seguir a autorização e o manual oficial vigente.</p><a href="#topo">Voltar ao topo</a></footer>
@@ -242,14 +242,16 @@
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="supabase-config.js"></script>
-    <script src="supabase-client.js?v=plantao-v2"></script>
-    <script src="portal-access.js?v=plantao-v2"></script>
-    <script src="portal-content.js?v=gestao-v1"></script>
-    <script src="portal-team-chat.js?v=2"></script>
+    <script src="supabase-client.js?v=chat-notas-v1"></script>
+    <script src="portal-access.js?v=chat-notas-v1"></script>
+    <script src="portal-attachments.js?v=1"></script>
+    <script src="portal-content.js?v=chat-notas-v1"></script>
+    <script src="portal-team-chat.js?v=3"></script>
+    <script src="portal-cosmo-history.js?v=1"></script>
     <script src="assets/vendor/pdf-lib.min.js"></script>
     <script src="assets/training-library/js/manuals-data.js"></script>
     <script src="assets/manuals-imported/manuals-index.js"></script>
     <script src="manual-store.js"></script>
-  <script src="app.js?v=imagens-procedimento-v3"></script>
+  <script src="app.js?v=chat-notas-v1"></script>
   </body>
 </html>

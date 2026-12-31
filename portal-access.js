@@ -25,6 +25,7 @@
       page("novidades","Novidades","news","Acompanhe os avisos do portal."),
       page("codigo-fonetico","Código fonético","phonetic-code","Consulte os códigos de comunicação."),
       page("sugestoes","Sugestões","suggestion","Envie sugestões à equipe."),
+      ops("anotacoes","Anotações","news","Escreva e organize suas notas."),
       ops("sugestoes-recebidas","Sugestões recebidas","news","Consulte quem enviou cada sugestão."),
     ] },
     { label:"Gestão", icon:"users-manage", items:[

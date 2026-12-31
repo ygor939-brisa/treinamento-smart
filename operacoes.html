@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Início | Portal SmartTech</title>
   <link rel="icon" type="image/png" href="assets/smart-risk-logo.png" />
-  <link rel="stylesheet" href="portal-workspace.css?v=plantao-v2" />
+  <link rel="stylesheet" href="portal-workspace.css?v=chat-notas-v1" />
 </head>
 <body class="ops-page">
   <main class="ops-shell">
@@ -31,6 +31,7 @@
         </div>
       </section>
       <section data-view="sugestoes-recebidas" class="ops-panel" hidden><div class="ops-list" id="receivedSuggestions"></div></section>
+      <div data-view="anotacoes" id="personalNotes" hidden></div>
       <section data-view="register" class="ops-panel" hidden>
         <form id="handoverForm">
           <div class="ops-form-grid">
@@ -144,13 +145,15 @@
   </main>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="supabase-config.js"></script>
-  <script src="supabase-client.js?v=plantao-v2"></script>
-  <script src="portal-access.js?v=plantao-v2"></script>
+  <script src="supabase-client.js?v=chat-notas-v1"></script>
+  <script src="portal-access.js?v=chat-notas-v1"></script>
+  <script src="portal-attachments.js?v=1"></script>
+  <script src="portal-notes.js?v=1"></script>
   <script src="assets/vendor/pdf-lib.min.js"></script>
   <script src="portal-export.js?v=1"></script>
   <script src="portal-management.js?v=plantao-v2"></script>
-  <script src="operacoes.js?v=plantao-v2"></script>
+  <script src="operacoes.js?v=chat-notas-v1"></script>
   <script src="portal-mirror.js?v=1"></script>
-  <script src="portal-team-chat.js?v=2"></script>
+  <script src="portal-team-chat.js?v=3"></script>
 </body>
 </html>

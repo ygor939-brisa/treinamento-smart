@@ -5,7 +5,7 @@ const respond = (data: object, status = 200) => Response.json(data, { status, he
 const key = (legacy: string, current: string) => Deno.env.get(legacy) || JSON.parse(Deno.env.get(current) || "{}").default;
 const operationalRoles = ["operator", "supervisor"];
 const profileFields = "id,name,email,role,base_id,portal_tabs,tabs_configured,portal_actions,must_change_password,shift_id,extra_base_ids,chat_visible";
-const commonTabs = ["manuais","manuais-tecnologia","desbloqueio","analista","ferramenta-vgeo","ferramenta-nc-maker","ferramenta-sinal","mapa-risco","novidades","codigo-fonetico","sugestoes","received","history"];
+const commonTabs = ["manuais","manuais-tecnologia","desbloqueio","analista","ferramenta-vgeo","ferramenta-nc-maker","ferramenta-sinal","mapa-risco","novidades","codigo-fonetico","sugestoes","received","history","anotacoes"];
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });

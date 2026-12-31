@@ -301,8 +301,6 @@ if (!publicUserLoggedIn) {
   publicDashboardLinks.forEach((link) => link.remove());
   document.getElementById("painel")?.remove();
 }
-const publicSaveChatButton = document.getElementById("saveChatContext");
-if (publicSaveChatButton) publicSaveChatButton.hidden = !publicAdminLoggedIn;
 
 function finishSplash() { splash?.classList.add("hide"); window.setTimeout(() => splash?.remove(), 600); }
 const shouldShowSplash = currentRoute === "inicio" && !publicUserLoggedIn && !sessionStorage.getItem("smartSplashSeenV1");
@@ -327,7 +325,11 @@ if (publicAdminLoggedIn) {
 
 
 
-function navigate(route, updateHash = true) {
+function navigate(route, updateHash = true, skipCosmoGuard = false) {
+  if (!skipCosmoGuard && currentRoute==="analista" && route!=="analista" && window.guardCosmoExit?.(()=>navigate(route,true,true))) {
+    history.replaceState(null,"","#analista");
+    return;
+  }
   const access = window.SmartPortal;
   if (route === "painel") route = "inicio";
   if (route === "cosmo-config" && access?.profile && !access.canPublish("cosmo",access.profile)) route = "analista";
@@ -1227,17 +1229,55 @@ async function generateTechnologyDriverPdf(tech) {
 }
 
 let currentCosmoConversation = [];
+let cosmoBusy = false;
+let cosmoAttachment = null;
+const cosmoWelcome = document.getElementById("chatMessages").innerHTML;
+const cosmoPreview = document.getElementById("cosmoAttachmentPreview");
+const cosmoFile = document.getElementById("cosmoImage");
+function showCosmoAttachment(value) {
+  cosmoAttachment=value;
+  cosmoPreview.hidden=!value;
+  cosmoPreview.replaceChildren();
+  if(!value)return;
+  const image=document.createElement("img");image.src=value;image.alt="Imagem anexada";
+  const remove=document.createElement("button");remove.type="button";remove.textContent="×";
+  remove.setAttribute("aria-label","Remover imagem");remove.onclick=()=>showCosmoAttachment(null);
+  cosmoPreview.append(image,remove);
+}
+async function attachCosmoImage(file) {
+  try {showCosmoAttachment(await SmartAttachments.load(file,"image",1000000));}
+  catch(error){showToast(error.message);}
+}
+document.getElementById("cosmoAttach").onclick=()=>cosmoFile.click();
+cosmoFile.onchange=()=>{if(cosmoFile.files[0])attachCosmoImage(cosmoFile.files[0]);cosmoFile.value="";};
+document.getElementById("chatInput").onpaste=event=>SmartAttachments.paste(event,attachCosmoImage);
+function resetCosmoConversation(messages=[]) {
+  const target=document.getElementById("chatMessages");
+  currentCosmoConversation=[];
+  target.innerHTML=messages.length?"":cosmoWelcome;
+  showCosmoAttachment(null);
+  document.getElementById("chatInput").value="";
+  for(const message of messages) {
+    const assistant=message.role==="assistant";
+    appendMessage(assistant?escapeHtml(message.text).replace(/\n/g,"<br>"):message.text,assistant?"bot":"user",message.source,message.image);
+  }
+}
 function plainMessageText(content = "") {
   const element = document.createElement("div");
   element.innerHTML = String(content);
   return element.textContent.trim();
 }
-function appendMessage(content, type = "bot", source = "") {
+function appendMessage(content, type = "bot", source = "", image = null) {
   const wrapper = document.createElement("div");
   wrapper.className = `message ${type === "user" ? "user-message" : "bot-message"}`;
   wrapper.innerHTML = type === "bot" ? `<span class="message-avatar">${icon("bot")}</span><div><p>${content}</p><small>${source ? `Fonte: ${escapeHtml(source)}` : "Agora"}</small></div>` : `<div><p>${escapeHtml(content).replace(/\n/g, "<br>")}</p><small>Agora</small></div>`;
   document.getElementById("chatMessages").appendChild(wrapper);
-  currentCosmoConversation.push({ role: type === "user" ? "user" : "assistant", text: type === "user" ? String(content) : plainMessageText(content), source });
+  const media = type === "user" && window.SmartAttachments?.safe(image) && !image.startsWith("data:image/gif") ? image : null;
+  if(media){
+    const attachment=document.createElement("img");attachment.className="cosmo-message-image";attachment.src=media;attachment.alt="Imagem enviada ao Cosmo";
+    wrapper.querySelector("div").prepend(attachment);
+  }
+  currentCosmoConversation.push({ role: type === "user" ? "user" : "assistant", text: type === "user" ? String(content) : plainMessageText(content), source, ...(media?{image:media}:{}) });
   wrapper.scrollIntoView({ behavior: "smooth", block: "end" });
 }
 function findAnswer(question) {
@@ -1256,7 +1296,7 @@ const COSMO_FORBIDDEN_TOPIC = /(?:escreva|crie|gere|fa[cç]a|monte|desenvolva|pr
 function isAllowedCosmoQuestion(question) {
   return !COSMO_FORBIDDEN_TOPIC.test(question);
 }
-async function askNvidiaCosmo(question) {
+async function askNvidiaCosmo(question,image = null) {
   if (!window.SmartBackend?.configured) return null;
   const keys = new Set(searchTokens(question).filter(term => term.length >= 4 && !["sobre","como","qual","quais","para","fazer","manual","meu","minha"].includes(term)));
   const references = (await listPortalMaterials()).filter(item=>!item.retired && item.pageText?.length).flatMap(manual => (manual.pageText || []).flatMap((page,index) => {
@@ -1267,49 +1307,33 @@ async function askNvidiaCosmo(question) {
     if (!hits) return [];
     return [{score:hits + [...keys].filter(term=>title.has(term)).length*3,text:manual.title+" (p. "+(index+1)+"): "+page.slice(0,1100)}];
   })).sort((left,right)=>right.score-left.score).slice(0,4).map(entry=>entry.text);
-  return window.SmartBackend.askCosmo(question, currentCosmoConversation.slice(-8),references);
+  return window.SmartBackend.askCosmo(question, currentCosmoConversation.slice(-8),references,image);
 }
 document.getElementById("chatForm").addEventListener("submit", async (event) => {
   event.preventDefault();
   const input = document.getElementById("chatInput");
-  const question = input.value.trim();
-  if (!question) return;
-  appendMessage(question,"user");
+  const image=cosmoAttachment;
+  const question = input.value.trim() || (image ? "Pode analisar esta imagem no contexto da operação?" : "");
+  if (!question || cosmoBusy) return;
+  appendMessage(question,"user","",image);
+  showCosmoAttachment(null);
   input.value = "";
   const result = findAnswer(question);
-  if (result.blocked || result.matched) { window.setTimeout(() => appendMessage(result.answer,"bot",result.source), 250); return; }
+  if (result.blocked || (result.matched && !image)) { appendMessage(result.answer,"bot",result.source); return; }
   if (!isAllowedCosmoQuestion(question)) { appendMessage("Posso explicar conceitos e ajudar com dúvidas, mas não elaboro códigos, scripts, sites ou programas.", "bot", "Cosmo"); return; }
+  cosmoBusy=true;
   try {
-    const answer = await askNvidiaCosmo(question);
+    const answer = await askNvidiaCosmo(question,image);
     appendMessage(answer ? escapeHtml(answer).replace(/\n/g, "<br>") : result.answer, "bot", answer ? "Cosmo" : result.source);
   } catch (error) {
     console.error(error);
     appendMessage("No momento não consigo responder a pergunta. Tente novamente mais tarde.", "bot", "Cosmo");
-  }
+  } finally {cosmoBusy=false;}
 });
-document.getElementById("chatInput").addEventListener("keydown", (event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); document.getElementById("chatForm").requestSubmit(); } });
-document.querySelectorAll(".suggestions button").forEach((button) => button.addEventListener("click", () => { document.getElementById("chatInput").value = button.textContent; document.getElementById("chatForm").requestSubmit(); }));
-document.getElementById("clearChat")?.remove();
-document.getElementById("saveChatContext").addEventListener("click", async (event) => {
-  if (!window.SmartPortal?.canPublish("cosmo",window.SmartPortal.profile)) return;
-  const history = currentCosmoConversation.slice(-30);
-  const question = history.findLast(message => message.role === "user");
-  const answer = history.at(-1);
-  if (!question || answer?.role !== "assistant" || answer.text.startsWith("No momento não consigo")) {
-    showToast("Aguarde uma resposta do Cosmo antes de salvar a conversa.");
-    return;
-  }
-  const button = event.currentTarget;
-  button.disabled = true;
-  try {
-    const { error } = await window.SmartBackend.client.rpc("save_cosmo_context",{
-      conversation_title:question.text.slice(0,70),conversation_messages:history,last_question:question.text,last_answer:answer.text
-    });
-    if (error) throw error;
-    showToast("Conversa salva e adicionada ao contexto do Cosmo.");
-  } catch (error) {
-    showToast(error.message || "Não foi possível salvar a conversa.");
-  } finally { button.disabled = false; }
+document.getElementById("chatInput").addEventListener("keydown", (event) => { if (event.key === "Enter" && !event.shiftKey && !event.isComposing) { event.preventDefault(); document.getElementById("chatForm").requestSubmit(); } });
+document.getElementById("chatMessages").addEventListener("click",event=>{
+  const button=event.target.closest(".suggestions button");
+  if(button){document.getElementById("chatInput").value=button.textContent;document.getElementById("chatForm").requestSubmit();}
 });
 
 document.querySelectorAll("[data-static-media]").forEach((button) => button.addEventListener("click", () => {
@@ -1341,16 +1365,33 @@ const appendQuickCosmoMessage = (text, role) => {
   target.appendChild(message);
   target.scrollTop = target.scrollHeight;
 };
-document.getElementById("floatingCosmoForm")?.addEventListener("submit", async (event) => {
+const quickCosmoForm=document.getElementById("floatingCosmoForm");
+const quickCosmoInput=document.getElementById("floatingCosmoInput");
+const quickCosmoFile=document.getElementById("floatingCosmoFile");
+const quickCosmoLabel=document.getElementById("floatingCosmoFileLabel");
+let quickCosmoImage=null;
+async function setQuickCosmoImage(file){
+  if(!file)return;
+  try{quickCosmoImage=await SmartAttachments.load(file,"image",1000000);quickCosmoLabel.textContent=file.name || "Imagem anexada";}
+  catch(error){quickCosmoLabel.textContent=error.message;}
+}
+document.getElementById("floatingCosmoAttach").onclick=()=>quickCosmoFile.click();
+quickCosmoFile.onchange=()=>{setQuickCosmoImage(quickCosmoFile.files[0]);quickCosmoFile.value="";};
+quickCosmoInput.onpaste=event=>SmartAttachments.paste(event,setQuickCosmoImage);
+quickCosmoInput.onkeydown=event=>{
+  if(event.key==="Enter" && !event.shiftKey && !event.isComposing){event.preventDefault();quickCosmoForm.requestSubmit();}
+};
+quickCosmoForm.addEventListener("submit", async (event) => {
   event.preventDefault();
-  const input = document.getElementById("floatingCosmoInput");
-  const question = input.value.trim();
+  const image=quickCosmoImage;
+  const question=quickCosmoInput.value.trim() || (image ? "Pode analisar esta imagem no contexto da operação?" : "");
   if (!question) return;
-  appendQuickCosmoMessage(question, "user"); input.value = "";
+  quickCosmoImage=null;quickCosmoLabel.textContent="";
+  appendQuickCosmoMessage(question, "user"); quickCosmoInput.value = "";
   const local = findAnswer(question);
-  if (local.blocked || local.matched) { appendQuickCosmoMessage(plainMessageText(local.answer), "bot"); return; }
+  if (local.blocked || (local.matched && !image)) { appendQuickCosmoMessage(plainMessageText(local.answer), "bot"); return; }
   if (!isAllowedCosmoQuestion(question)) { appendQuickCosmoMessage("Posso explicar conceitos e ajudar com dúvidas, mas não elaboro códigos, scripts, sites ou programas.", "bot"); return; }
-  try { appendQuickCosmoMessage((await askNvidiaCosmo(question)) || local.answer, "bot"); }
+  try { appendQuickCosmoMessage((await askNvidiaCosmo(question,image)) || local.answer, "bot"); }
   catch (error) {
     console.error(error);
     appendQuickCosmoMessage("No momento não consigo responder a pergunta. Tente novamente mais tarde.", "bot");
